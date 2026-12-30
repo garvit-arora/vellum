@@ -365,7 +365,7 @@ export default function LandingPage() {
 
                     <button
                       type="submit"
-                      className="mt-8 inline-flex items-center justify-center gap-2 rounded-full bg-[#191919] px-7 py-3 text-sm font-medium text-white shadow-sm transition-all hover:scale-[1.02] hover:bg-[#27272A]"
+                      className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#191919] px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#27272A]"
                     >
                       <span>Continue</span>
                       <ArrowRight className="h-4 w-4" />
