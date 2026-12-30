@@ -184,7 +184,7 @@ export default function LandingPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#F7F7F7] text-[#191919]">
-      {/* Persistent Sliding Robot Video — full-bleed on landing, slides cleanly into split pane with ZERO text overlay */}
+      {/* Persistent Sliding Right Media — landing uses mouse-scrubbing video, login/onboarding uses retro CRT robot TV image with ZERO text */}
       <motion.div
         layout
         transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
@@ -194,17 +194,27 @@ export default function LandingPage() {
             : "fixed inset-0 z-0 overflow-hidden"
         }
       >
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          autoPlay={isSplit}
-          loop={isSplit}
-          preload="auto"
-          src={BG_VIDEO_URL}
-          className="h-full w-full object-cover"
-          style={{ objectPosition: isSplit ? "center center" : "70% center" }}
-        />
+        {!isSplit ? (
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            preload="auto"
+            src={BG_VIDEO_URL}
+            className="h-full w-full object-cover"
+            style={{ objectPosition: "70% center" }}
+          />
+        ) : (
+          <motion.img
+            key="robot-tv-img"
+            src="/robot-tv.jpg"
+            alt="Retro CRT robot TV"
+            initial={{ opacity: 0, scale: 1.04 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="h-full w-full object-cover object-center"
+          />
+        )}
       </motion.div>
 
       {/* Landing Hero Overlay */}
