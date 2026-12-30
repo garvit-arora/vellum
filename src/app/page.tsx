@@ -58,6 +58,91 @@ export default function LandingPage() {
   const [fairnessAccepted, setFairnessAccepted] = useState(true);
   const [saving, setSaving] = useState(false);
   const [onboardError, setOnboardError] = useState<string | null>(null);
+  const [alreadyOnboarded, setAlreadyOnboarded] = useState(false);
+  const draftLoadedRef = useRef(false);
+
+  // Restore 1-time onboarding status OR resume mid-onboarding draft right where user left off
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const wantsLogin = sp.get("login") === "1";
+
+    try {
+      const done = window.localStorage.getItem("vellum_recruiter_onboarded") === "1";
+      const savedEmail = window.localStorage.getItem("vellum_recruiter_email") || "";
+      if (done && savedEmail) {
+        setAlreadyOnboarded(true);
+        setWorkEmail(savedEmail);
+        if (wantsLogin) {
+          router.replace("/dashboard");
+          return;
+        }
+        draftLoadedRef.current = true;
+        return;
+      }
+
+      const rawDraft = window.localStorage.getItem("vellum_recruiter_draft");
+      if (rawDraft) {
+        const draft = JSON.parse(rawDraft) as {
+          stage?: Stage;
+          workEmail?: string;
+          firstName?: string;
+          lastName?: string;
+          hiringFocus?: string;
+          fairnessAccepted?: boolean;
+        };
+        if (draft.workEmail) setWorkEmail(draft.workEmail);
+        if (draft.firstName) setFirstName(draft.firstName);
+        if (draft.lastName) setLastName(draft.lastName);
+        if (draft.hiringFocus) setHiringFocus(draft.hiringFocus);
+        if (typeof draft.fairnessAccepted === "boolean") {
+          setFairnessAccepted(draft.fairnessAccepted);
+        }
+        if (draft.stage === "onboard" || wantsLogin) {
+          setStage(draft.stage === "onboard" ? "onboard" : "login");
+        }
+      } else if (wantsLogin) {
+        setStage("login");
+      }
+    } catch {
+      if (wantsLogin) setStage("login");
+    } finally {
+      draftLoadedRef.current = true;
+    }
+  }, [router]);
+
+  // Continuously save onboarding progress so leaving in between always resumes at the exact step
+  useEffect(() => {
+    if (!draftLoadedRef.current || alreadyOnboarded || typeof window === "undefined") return;
+    if (stage === "landing" && !workEmail && !firstName && !lastName) return;
+    try {
+      window.localStorage.setItem(
+        "vellum_recruiter_draft",
+        JSON.stringify({
+          stage,
+          workEmail,
+          firstName,
+          lastName,
+          hiringFocus,
+          fairnessAccepted,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [stage, workEmail, firstName, lastName, hiringFocus, fairnessAccepted, alreadyOnboarded]);
+
+  const handleEnterApp = () => {
+    if (alreadyOnboarded) {
+      router.push("/dashboard");
+      return;
+    }
+    if (workEmail && isWorkEmail(workEmail) && (firstName || lastName)) {
+      setStage("onboard");
+      return;
+    }
+    setStage("login");
+  };
 
   // Mouse-scrub robot video on landing
   useEffect(() => {
@@ -172,6 +257,16 @@ export default function LandingPage() {
         setOnboardError(d.error || "Could not save recruiter profile.");
         return;
       }
+      try {
+        const cleanEmail = workEmail.trim().toLowerCase();
+        window.localStorage.setItem("vellum_recruiter_onboarded", "1");
+        window.localStorage.setItem("vellum_recruiter_email", cleanEmail);
+        window.localStorage.setItem("vellum_recruiter_name", fullName);
+        window.localStorage.removeItem("vellum_recruiter_draft");
+      } catch {
+        // Ignore storage errors
+      }
+      setAlreadyOnboarded(true);
       router.push("/dashboard");
     } catch {
       setOnboardError("Connection error saving profile.");
@@ -238,10 +333,10 @@ export default function LandingPage() {
               </span>
               <button
                 type="button"
-                onClick={() => setStage("login")}
+                onClick={handleEnterApp}
                 className="text-[18px] text-black underline underline-offset-4 transition-opacity hover:opacity-60"
               >
-                Recruiter Login
+                {alreadyOnboarded ? "Open Dashboard" : "Recruiter Login"}
               </button>
             </nav>
 
@@ -273,10 +368,10 @@ export default function LandingPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => setStage("login")}
+                    onClick={handleEnterApp}
                     className="inline-flex items-center justify-center gap-2.5 rounded-full border border-black/15 bg-black px-8 py-4 text-[16px] font-medium text-white shadow-[0_12px_32px_rgba(0,0,0,0.2)] transition-all duration-200 hover:scale-[1.03] hover:bg-white hover:text-black sm:text-[17px]"
                   >
-                    <span>Get Started</span>
+                    <span>{alreadyOnboarded ? "Open Dashboard" : "Get Started"}</span>
                     <ArrowRight className="h-5 w-5" />
                   </button>
                 </div>

@@ -64,7 +64,24 @@ function categoryBadgeStyle(category: KitCategory) {
 
 export function DashboardShell() {
   const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
   const [kits, setKits] = useState<InterviewKit[]>(PHASE1_SHELL_KITS);
+
+  // Protect dashboard: only accessible after work-email login & 1-time onboarding completion
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const done = window.localStorage.getItem("vellum_recruiter_onboarded") === "1";
+      const email = window.localStorage.getItem("vellum_recruiter_email") || "";
+      if (!done || !email) {
+        router.replace("/?login=1");
+        return;
+      }
+      setAuthChecked(true);
+    } catch {
+      router.replace("/?login=1");
+    }
+  }, [router]);
   const [runs, setRuns] = useState<TraceRunRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<KitCategory | "All">(
@@ -278,6 +295,10 @@ export function DashboardShell() {
       setActionBusy(false);
     }
   };
+
+  if (!authChecked) {
+    return null;
+  }
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#FFFFFF] text-[#111827]">
