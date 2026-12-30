@@ -1,0 +1,999 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  Activity,
+  ArrowRight,
+  BookOpen,
+  Check,
+  Code2,
+  Copy,
+  GitBranch,
+  Layers,
+  LayoutGrid,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  Radio,
+  Search,
+  UserCog,
+  X,
+} from "lucide-react";
+import { VellumMark } from "@/components/monochrome-glyphs";
+import {
+  BLUR_FADE_TRANSITION,
+  BLUR_FADE_VARIANTS,
+} from "@/components/motion-primitives";
+import {
+  OMEGA_STEPS,
+  PHASE1_SHELL_KITS,
+  type InterviewKit,
+  type KitCategory,
+} from "@/lib/types";
+import type { TraceRunRecord } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+function categoryBadgeStyle(category: KitCategory) {
+  if (category === "DSA") {
+    return {
+      bg: "bg-[#EFF6FF]",
+      text: "text-[#2563EB]",
+      border: "border-[#BFDBFE]",
+      icon: Code2,
+    };
+  }
+  if (category === "System Design") {
+    return {
+      bg: "bg-[#ECFDF5]",
+      text: "text-[#0D9488]",
+      border: "border-[#99F6E4]",
+      icon: GitBranch,
+    };
+  }
+  return {
+    bg: "bg-[#F5F3FF]",
+    text: "text-[#7C3AED]",
+    border: "border-[#DDD6FE]",
+    icon: Layers,
+  };
+}
+
+export function DashboardShell() {
+  const router = useRouter();
+  const [kits, setKits] = useState<InterviewKit[]>(PHASE1_SHELL_KITS);
+  const [runs, setRuns] = useState<TraceRunRecord[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<KitCategory | "All">(
+    "All"
+  );
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftRole, setDraftRole] = useState("");
+  const [draftCategory, setDraftCategory] = useState<KitCategory>("System Design");
+  const [draftJD, setDraftJD] = useState("");
+  const [draftSeeds, setDraftSeeds] = useState("");
+  const [pauseAfterTwo, setPauseAfterTwo] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [copiedKitId, setCopiedKitId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // Send Round 1 Candidate Invite Modal (Resend email)
+  const [inviteKit, setInviteKit] = useState<InterviewKit | null>(null);
+  const [inviteName, setInviteName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteSending, setInviteSending] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState<{
+    ok: boolean;
+    message: string;
+    url?: string;
+  } | null>(null);
+
+  const openInviteModal = (kit: InterviewKit) => {
+    setInviteKit(kit);
+    setInviteName("");
+    setInviteEmail("");
+    setInviteFeedback(null);
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteKit || !inviteName.trim() || !inviteEmail.trim()) return;
+    setInviteSending(true);
+    setInviteFeedback(null);
+    try {
+      const res = await fetch("/api/invites/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kitId: inviteKit.id,
+          candidateName: inviteName.trim(),
+          candidateEmail: inviteEmail.trim(),
+          round: 1,
+          origin: window.location.origin,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setInviteFeedback({
+          ok: true,
+          message: `Round 1 invite sent to ${inviteEmail.trim()}!`,
+          url: data.inviteUrl,
+        });
+      } else {
+        setInviteFeedback({
+          ok: false,
+          message: data.error || "Could not send email.",
+          url: data.inviteUrl,
+        });
+      }
+    } catch {
+      setInviteFeedback({
+        ok: false,
+        message: "Connection error sending invite.",
+      });
+    } finally {
+      setInviteSending(false);
+    }
+  };
+
+  const loadData = async () => {
+    try {
+      const [kitsRes, runsRes] = await Promise.all([
+        fetch("/api/kits"),
+        fetch("/api/runs"),
+      ]);
+      if (kitsRes.ok) {
+        const data = await kitsRes.json();
+        if (Array.isArray(data.kits) && data.kits.length > 0) {
+          setKits(data.kits);
+        }
+      }
+      if (runsRes.ok) {
+        const data = await runsRes.json();
+        if (Array.isArray(data.runs)) {
+          setRuns(data.runs);
+        }
+      }
+    } catch {
+      // Keep current state on network failure
+    }
+  };
+
+  useEffect(() => {
+    void loadData();
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+      if (event.key === "Escape") {
+        setCommandOpen(false);
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const copyInviteLink = async (kitId: string) => {
+    const url = `${window.location.origin}/room/${kitId}/prep`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Ignore if clipboard blocked
+    }
+    setCopiedKitId(kitId);
+    window.setTimeout(() => {
+      setCopiedKitId((prev) => (prev === kitId ? null : prev));
+    }, 1800);
+  };
+
+  const filteredKits = useMemo(() => {
+    return kits.filter((kit) => {
+      const matchesCategory =
+        categoryFilter === "All" || kit.category === categoryFilter;
+      const q = searchQuery.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        kit.title.toLowerCase().includes(q) ||
+        kit.role.toLowerCase().includes(q) ||
+        kit.category.toLowerCase().includes(q);
+      return matchesCategory && matchesQuery;
+    });
+  }, [kits, searchQuery, categoryFilter]);
+
+  const activeRun = useMemo(
+    () =>
+      runs.find((r) => r.pipelineStatus === "paused" || r.pipelineStatus === "running") ??
+      runs[0] ??
+      null,
+    [runs]
+  );
+
+  const handleStartDurableRun = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!draftTitle.trim() || !draftRole.trim()) {
+      setModalError("Kit title and target role are required.");
+      return;
+    }
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const res = await fetch("/api/runs/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: draftTitle.trim(),
+          role: draftRole.trim(),
+          category: draftCategory,
+          jobDescription: draftJD.trim() || undefined,
+          failureModeSeeds: draftSeeds
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          ...(pauseAfterTwo ? { pauseAfterStep: 2 } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (data.run) {
+        await loadData();
+        setModalOpen(false);
+        router.push(`/runs/${data.run.runId}`);
+      } else {
+        setModalError(data.error || "Failed to start checkpointed run.");
+      }
+    } catch {
+      setModalError("Network error starting Omega pipeline.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStopRun = async (runId: string) => {
+    setActionBusy(true);
+    try {
+      await fetch(`/api/runs/${runId}/stop`, { method: "POST" });
+      await loadData();
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleResumeRun = async (runId: string) => {
+    setActionBusy(true);
+    try {
+      await fetch(`/api/runs/${runId}/resume`, { method: "POST" });
+      await loadData();
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-full overflow-hidden bg-[#FFFFFF] text-[#111827]">
+      {/* Fixed Clean Light Sidebar — pinned in place while only cards scroll */}
+      <aside className="flex h-screen w-[248px] shrink-0 flex-col justify-between border-r border-[#E5E7EB] bg-[#FFFFFF] px-3.5 py-4 max-md:hidden">
+        <div>
+          {/* Brand Header */}
+          <div className="flex items-center gap-2.5 px-2 pb-4">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6D28D9] text-white">
+              <VellumMark className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="font-display text-[15px] font-semibold leading-tight text-[#111827]">
+                Vellum
+              </p>
+              <p className="text-[11px] text-[#6B7280]">Recruiter Console</p>
+            </div>
+          </div>
+
+          {/* Search Box */}
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="mb-4 flex h-9 w-full items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-[13px] text-[#6B7280] transition-colors hover:border-[#D1D5DB] hover:bg-white"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5" />
+              <span>Search</span>
+            </span>
+            <kbd className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280]">
+              ⌘K
+            </kbd>
+          </button>
+
+          {/* Primary Nav */}
+          <nav className="space-y-0.5" aria-label="Sidebar">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("All")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "All"
+                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <LayoutGrid className="h-4 w-4" />
+              <span>Interview Kits</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("DSA")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "DSA"
+                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <Code2 className="h-4 w-4" />
+              <span>DSA Bank</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("System Design")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "System Design"
+                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <GitBranch className="h-4 w-4" />
+              <span>System Design</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("Hybrid")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "Hybrid"
+                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <Layers className="h-4 w-4" />
+              <span>Hybrid Loops</span>
+            </button>
+
+            <Link
+              href="/signals"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#6D28D9] bg-[#F5F3FF]/60 transition-colors hover:bg-[#F3E8FF]"
+            >
+              <Radio className="h-4 w-4" />
+              <span>Signal Radar</span>
+            </Link>
+
+            <Link
+              href="/runs/latest"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Activity className="h-4 w-4" />
+              <span>Traces & Evals</span>
+            </Link>
+
+            <Link
+              href="/onboarding"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <UserCog className="h-4 w-4" />
+              <span>Recruiter Setup</span>
+            </Link>
+
+            <Link
+              href="/policy"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>Fairness Policy</span>
+            </Link>
+          </nav>
+        </div>
+
+        {/* Bottom Primary CTA + Recruiter Identity */}
+        <div className="space-y-3 pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setModalError(null);
+              setModalOpen(true);
+            }}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#6D28D9] text-[13.5px] font-medium text-white transition-colors hover:bg-[#5B21B6]"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New Interview Kit</span>
+          </button>
+
+          <div className="flex items-center gap-2.5 border-t border-[#F3F4F6] px-1 pt-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold text-white">
+              HR
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium text-[#111827]">
+                Hiring Team
+              </p>
+              <p className="truncate text-[11px] text-[#6B7280]">Recruiter</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Light Workspace — independent scroll container */}
+      <main className="h-screen flex-1 overflow-y-auto bg-[#FFFFFF] px-6 py-9 sm:px-10">
+        <div className="mx-auto max-w-[1160px]">
+          {/* Heading */}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-display text-3xl font-bold tracking-tight text-[#111827]">
+                Interview Kits
+              </h1>
+              <p className="mt-1.5 text-[15px] text-[#6B7280]">
+                Generate verified prompts, check fairness gates, and share a
+                clean meeting link with candidates.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setModalError(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-sm font-medium text-white transition-colors hover:bg-[#5B21B6] md:hidden"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Kit</span>
+            </button>
+          </div>
+
+          {/* Track 01 Live Run Control Bar (shown when any durable run exists) */}
+          {activeRun && (
+            <motion.section
+              initial={{ opacity: 0, filter: "blur(6px)", y: 6 }}
+              animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
+              transition={BLUR_FADE_TRANSITION}
+              className="mt-7 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-medium text-[#6D28D9]">
+                      {activeRun.runId}
+                    </span>
+                    <span className="rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-xs font-medium text-[#111827]">
+                      {activeRun.pipelineStatus ?? activeRun.status}
+                    </span>
+                    {activeRun.resumedFromStep !== null &&
+                      activeRun.resumedFromStep !== undefined && (
+                        <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-medium text-[#047857]">
+                          Resumed from step {activeRun.resumedFromStep}
+                        </span>
+                      )}
+                  </div>
+                  <p className="mt-1 text-sm text-[#4B5563]">
+                    {activeRun.kitTitle} · State hash{" "}
+                    <code className="font-mono text-xs text-[#111827]">
+                      {activeRun.stateHash ?? "—"}
+                    </code>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {activeRun.pipelineStatus !== "completed" && (
+                    <button
+                      type="button"
+                      disabled={actionBusy || activeRun.pipelineStatus === "paused"}
+                      onClick={() => handleStopRun(activeRun.runId)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
+                    >
+                      <Pause className="h-3.5 w-3.5" />
+                      <span>Stop Mid-Run</span>
+                    </button>
+                  )}
+                  {(activeRun.pipelineStatus === "paused" ||
+                    activeRun.pipelineStatus === "failed") && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleResumeRun(activeRun.runId)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1F2937] disabled:opacity-50"
+                    >
+                      {actionBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5" />
+                      )}
+                      <span>Resume from Checkpoint</span>
+                    </button>
+                  )}
+                  <Link
+                    href={`/runs/${activeRun.runId}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
+                  >
+                    <span>Open Trace</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {OMEGA_STEPS.map((step, i) => {
+                  const idx = i + 1;
+                  const done = (activeRun.lastCompletedStep ?? 0) >= idx;
+                  const skipped = activeRun.skippedSteps?.includes(step);
+                  return (
+                    <div
+                      key={step}
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-xs transition-colors",
+                        done
+                          ? "border-[#111827] bg-white text-[#111827]"
+                          : "border-[#E5E7EB] bg-white/60 text-[#9CA3AF]"
+                      )}
+                    >
+                      <div className="flex items-center justify-between font-mono text-[10px]">
+                        <span>{idx}/5</span>
+                        <span>{skipped ? "skipped" : done ? "done" : "wait"}</span>
+                      </div>
+                      <p className="mt-0.5 truncate font-medium">{step}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.section>
+          )}
+
+          {/* Filter Pills (matching Aced screenshot) */}
+          <div className="mt-7 flex flex-wrap items-center gap-2">
+            {(["All", "DSA", "System Design", "Hybrid"] as const).map((cat) => {
+              const active = categoryFilter === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={cn(
+                    "rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all",
+                    active
+                      ? "border-[#6D28D9] bg-[#6D28D9] text-white"
+                      : "border-[#E5E7EB] bg-white text-[#374151] hover:border-[#C4B5FD] hover:bg-[#FAF5FF]"
+                  )}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Clean Light Kit Cards Grid */}
+          <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredKits.map((kit, idx) => {
+              const badge = categoryBadgeStyle(kit.category);
+              const Icon = badge.icon;
+              return (
+                <motion.article
+                  key={kit.id}
+                  initial={{ opacity: 0, filter: "blur(6px)", y: 10 }}
+                  animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
+                  transition={{
+                    duration: 0.28,
+                    delay: Math.min(idx * 0.04, 0.24),
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-[0_12px_30px_-12px_rgba(109,40,217,0.16)]"
+                >
+                  <div>
+                    {/* Pastel Icon + Title (clean card — no Ready to verify / Report / Failure modes clutter) */}
+                    <div className="flex items-start gap-3.5">
+                      <span
+                        className={cn(
+                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border",
+                          badge.bg,
+                          badge.text,
+                          badge.border
+                        )}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-[16px] font-semibold leading-snug text-[#111827]">
+                          {kit.role}
+                        </h3>
+                        <p className="mt-0.5 text-[13px] text-[#6B7280]">
+                          {kit.title} · {kit.category}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="mt-3.5 line-clamp-2 text-[13px] leading-relaxed text-[#4B5563]">
+                      {kit.description}
+                    </p>
+                  </div>
+
+                  {/* Clean Full-Width Invite Button (opens Name + Email Resend modal) */}
+                  <button
+                    type="button"
+                    onClick={() => openInviteModal(kit)}
+                    className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:border-[#111827] hover:bg-[#111827] hover:text-white"
+                  >
+                    <span>Invite Candidate</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </motion.article>
+              );
+            })}
+          </div>
+        </div>
+      </main>
+
+      {/* ⌘K Search Modal */}
+      <AnimatePresence>
+        {commandOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-start justify-center bg-[#111827]/30 px-4 pt-24 backdrop-blur-sm"
+            onClick={() => setCommandOpen(false)}
+          >
+            <motion.div
+              initial={BLUR_FADE_VARIANTS.initial}
+              animate={BLUR_FADE_VARIANTS.animate}
+              exit={BLUR_FADE_VARIANTS.exit}
+              transition={BLUR_FADE_TRANSITION}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+            >
+              <div className="flex items-center gap-3 border-b border-[#E5E7EB] px-5 py-4">
+                <Search className="h-5 w-5 text-[#6B7280]" />
+                <input
+                  autoFocus
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search roles, interview kits..."
+                  className="w-full bg-transparent text-base text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(false)}
+                  className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="max-h-96 overflow-y-auto p-2.5">
+                {filteredKits.map((kit) => (
+                  <button
+                    key={kit.id}
+                    type="button"
+                    onClick={() => {
+                      void copyInviteLink(kit.id);
+                      setCommandOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-[15px] text-[#111827] hover:bg-[#F3F4F6]"
+                  >
+                    <span>
+                      <span className="font-medium">{kit.role}</span>{" "}
+                      <span className="text-sm text-[#6B7280]">· {kit.title}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-medium text-[#6D28D9]">
+                      Copy link
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Send Round 1 Candidate Invite Modal (Resend Email) */}
+      <AnimatePresence>
+        {inviteKit && (
+          <motion.div
+            key="invite-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[999] flex items-center justify-center bg-black/45 px-4 backdrop-blur-sm"
+            onClick={() => setInviteKit(null)}
+          >
+            <motion.form
+              onSubmit={handleSendInvite}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_28px_70px_-15px_rgba(17,24,39,0.35)]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-block rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#2383E2]">
+                    Round 1 Invitation
+                  </span>
+                  <h2 className="mt-2 font-display text-xl font-semibold text-[#111827]">
+                    Invite Candidate
+                  </h2>
+                  <p className="mt-0.5 text-sm text-[#6B7280]">
+                    {inviteKit.title} · {inviteKit.role}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInviteKit(null)}
+                  className="rounded-lg p-1.5 text-[#9CA3AF] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Candidate Name *
+                  </label>
+                  <input
+                    autoFocus
+                    required
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="e.g. Aarav Mehta"
+                    className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2383E2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2383E2]/20"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Candidate Email *
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="aarav@example.com"
+                    className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2383E2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2383E2]/20"
+                  />
+                </div>
+
+                {inviteFeedback && (
+                  <div
+                    className={cn(
+                      "rounded-xl border px-3.5 py-3 text-xs leading-relaxed",
+                      inviteFeedback.ok
+                        ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
+                        : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                    )}
+                  >
+                    <p className="font-medium">{inviteFeedback.message}</p>
+                    {inviteFeedback.url && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(
+                            inviteFeedback.url!
+                          );
+                          setCopiedKitId(inviteKit.id);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 font-semibold underline"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>
+                          {copiedKitId === inviteKit.id
+                            ? "Link copied!"
+                            : "Copy interview call link"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => void copyInviteLink(inviteKit.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] px-3.5 py-2.5 text-xs font-medium text-[#374151] hover:bg-[#F9FAFB]"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>
+                    {copiedKitId === inviteKit.id ? "Copied!" : "Copy link"}
+                  </span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInviteKit(null)}
+                    className="rounded-xl border border-[#E5E7EB] px-4 py-2.5 text-xs font-medium text-[#4B5563] hover:bg-[#F9FAFB]"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={inviteSending}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2383E2] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D70C2] disabled:opacity-60"
+                  >
+                    {inviteSending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>Send Invite Mail</span>
+                  </button>
+                </div>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Start Durable Checkpointed Run Modal */}
+      <AnimatePresence>
+        {modalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/35 px-4 backdrop-blur-sm"
+            onClick={() => setModalOpen(false)}
+          >
+            <motion.form
+              onSubmit={handleStartDurableRun}
+              initial={BLUR_FADE_VARIANTS.initial}
+              animate={BLUR_FADE_VARIANTS.animate}
+              exit={BLUR_FADE_VARIANTS.exit}
+              transition={BLUR_FADE_TRANSITION}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-[#111827]">
+                    Start Checkpointed Omega Run
+                  </h2>
+                  <p className="mt-1 text-sm text-[#6B7280]">
+                    Runs all 5 persisted checkpoints: parse_role →
+                    synthesize_problem → build_artifacts → verify_solvability →
+                    publish_kit.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="text-[#9CA3AF] hover:text-[#111827]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-3.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-[#374151]">
+                      Kit Title
+                    </label>
+                    <input
+                      required
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      placeholder="e.g. Idempotent Webhook Engine"
+                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#374151]">
+                      Target Role
+                    </label>
+                    <input
+                      required
+                      value={draftRole}
+                      onChange={(e) => setDraftRole(e.target.value)}
+                      placeholder="e.g. Staff Backend Engineer"
+                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Track
+                  </label>
+                  <div className="mt-1 grid grid-cols-3 gap-2">
+                    {(["DSA", "System Design", "Hybrid"] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setDraftCategory(cat)}
+                        className={cn(
+                          "rounded-lg border px-2 py-2 text-xs font-medium transition-colors",
+                          draftCategory === cat
+                            ? "border-[#6D28D9] bg-[#6D28D9] text-white"
+                            : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F9FAFB]"
+                        )}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Job Description (PII automatically stripped)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={draftJD}
+                    onChange={(e) => setDraftJD(e.target.value)}
+                    placeholder="Paste role responsibilities, scale targets, or technical requirements..."
+                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Failure-Mode Seeds (optional, one per line)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={draftSeeds}
+                    onChange={(e) => setDraftSeeds(e.target.value)}
+                    placeholder="Split-brain failover&#10;Out-of-order event replay"
+                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2.5 text-xs text-[#374151]">
+                  <input
+                    type="checkbox"
+                    checked={pauseAfterTwo}
+                    onChange={(e) => setPauseAfterTwo(e.target.checked)}
+                    className="h-4 w-4 accent-[#6D28D9]"
+                  />
+                  <span>
+                    Pause automatically after step 2 (`synthesize_problem`) to
+                    demo Track 01 Stop & Resume
+                  </span>
+                </label>
+
+                {modalError && (
+                  <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#991B1B]">
+                    {modalError}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-sm font-medium text-[#4B5563] hover:bg-[#F9FAFB]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#6D28D9] px-4 py-2 text-sm font-medium text-white hover:bg-[#5B21B6] disabled:opacity-60"
+                >
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Run Checkpointed Pipeline</span>
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

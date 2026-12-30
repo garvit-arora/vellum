@@ -1,0 +1,191 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { callAzureOpenAIJson } from "@/lib/azure-openai";
+import { pickCodeforcesPair } from "@/lib/codeforces";
+import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
+import { getKitById } from "@/lib/store";
+import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
+
+const NextQuestionSchema = z.object({
+  kitId: z.string().min(1),
+  difficulty: z.enum(["medium", "hard"]).optional(),
+  excludeTitles: z.array(z.string()).optional(),
+  excludeCfIds: z.array(z.string()).optional(),
+  requestNote: z.string().max(400).optional(),
+});
+
+export interface GeneratedCodingProblem {
+  badge: string;
+  difficulty: string;
+  title: string;
+  prompt: string;
+  constraints: string[];
+  examples: Array<{
+    input: string;
+    output: string;
+    explanation?: string;
+  }>;
+  sourceTag?: string;
+  cfIdsUsed?: string[];
+  starterCode?: string;
+}
+
+const ProblemJsonSchema = z.object({
+  badge: z.string(),
+  difficulty: z.string(),
+  title: z.string(),
+  prompt: z.string(),
+  constraints: z.array(z.string()),
+  examples: z.array(
+    z.object({
+      input: z.string(),
+      output: z.string(),
+      explanation: z.string().optional(),
+    })
+  ),
+  starterCode: z.string().optional(),
+});
+
+export async function POST(req: NextRequest) {
+  const body = await req.json().catch(() => null);
+  const parsed = NextQuestionSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { ok: false, error: "Invalid question request" },
+      { status: 400 }
+    );
+  }
+
+  const {
+    kitId,
+    difficulty = "medium",
+    excludeTitles = [],
+    excludeCfIds = [],
+    requestNote = "",
+  } = parsed.data;
+
+  const stored = await getKitById(kitId);
+  const bank = EXPANDED_ROLE_KITS.find((k) => k.id === kitId);
+  const role = stored?.role || bank?.role || "Software Engineer";
+  const category = stored?.category || bank?.category || "DSA";
+  const isAiRole = /\b(ai|ml|data|inference|search|observability|rag)\b/i.test(
+    `${role} ${stored?.title || bank?.title || ""}`
+  );
+
+  // Pull 2 live/archived Codeforces problems to fuse into a brand-new realistic interview question
+  const cfPair = await pickCodeforcesPair(excludeCfIds, difficulty);
+
+  const systemPrompt = isAiRole
+    ? `You are a Principal AI & Data Systems interviewer designing a brand-new, detailed, realistic coding challenge.
+Return STRICT JSON matching this exact schema:
+{
+  "badge": "Python · Pandas" (or relevant short tag),
+  "difficulty": "Medium" or "Hard",
+  "title": "Concise compelling title (different from excluded titles)",
+  "prompt": "A thorough, detailed 2-3 paragraph problem statement describing the real-world production context, exact input DataFrame/schema, required transformations, edge cases, and expected output format. Make it clear and substantial like a real LeetCode/Codeforces production problem.",
+  "constraints": ["3 to 4 concrete constraints"],
+  "examples": [
+    { "input": "clear input example", "output": "clear output example", "explanation": "brief step-by-step explanation" },
+    { "input": "second edge-case input", "output": "second output", "explanation": "why this edge case works" }
+  ],
+  "starterCode": "def solve(df):\\n    # Your implementation\\n    pass"
+}`
+    : `You are a Staff Algorithms interviewer blending Codeforces algorithmic depth with LeetCode clarity.
+Fuse the core algorithmic ideas from these two real Codeforces problems into a COMPLETELY NEW, original engineering interview problem (never copy them verbatim):
+1) ${cfPair[0]?.name} (${cfPair[0]?.id}, rating ${cfPair[0]?.rating}, tags: ${cfPair[0]?.tags.join(", ")})
+2) ${cfPair[1]?.name} (${cfPair[1]?.id}, rating ${cfPair[1]?.rating}, tags: ${cfPair[1]?.tags.join(", ")})
+
+Return STRICT JSON matching this exact schema:
+{
+  "badge": "${category} · Codeforces Mix",
+  "difficulty": "${difficulty === "hard" ? "Hard" : "Medium"}",
+  "title": "Original problem title (must NOT match any excluded title)",
+  "prompt": "A thorough, detailed 2-3 paragraph problem statement with real-world context, exact function signature requirements, edge cases, and clear goals (longer and richer than a one-liner).",
+  "constraints": ["3 to 5 strict constraints with Big-O target"],
+  "examples": [
+    { "input": "clear example 1 input", "output": "clear example 1 output", "explanation": "concise walkthrough" },
+    { "input": "clear example 2 edge-case input", "output": "clear example 2 output", "explanation": "why edge case yields this output" }
+  ],
+  "starterCode": "function solve(input) {\\n  // Write your solution here\\n}"
+}`;
+
+  const userPrompt = [
+    `Role: ${role}`,
+    `Difficulty requested: ${difficulty}`,
+    excludeTitles.length > 0
+      ? `NEVER reuse or closely resemble these previous titles: ${excludeTitles.join(" | ")}`
+      : "",
+    requestNote ? `Candidate request: ${requestNote}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const aiRes = await callAzureOpenAIJson({
+    systemPrompt,
+    userPrompt,
+    schema: ProblemJsonSchema,
+  });
+
+  if (aiRes.ok && aiRes.data && aiRes.data.title && aiRes.data.prompt) {
+    const trace = createTraceContext();
+    trace.recordStaticSpan(
+      "question.generate_cf_mix",
+      "llm",
+      "ok",
+      {
+        kit_id: kitId,
+        role,
+        difficulty,
+        cf_ids: cfPair.map((c) => c.id).join(","),
+        generated_title: aiRes.data.title,
+      },
+      aiRes.latencyMs || 1
+    );
+    void forwardTraceToFutureAGI(trace.traceId, trace.spans);
+
+    return NextResponse.json({
+      ok: true,
+      traceId: trace.traceId,
+      problem: {
+        ...aiRes.data,
+        cfIdsUsed: cfPair.map((c) => c.id),
+        sourceTag: isAiRole
+          ? "AI / Data Pipeline"
+          : `Inspired by CF ${cfPair.map((c) => c.id).join(" + ")}`,
+      },
+    });
+  }
+
+  // Fallback crafted directly from the real fetched Codeforces pair if AI fails
+  return NextResponse.json({
+    ok: true,
+    problem: {
+      badge: isAiRole ? "Python · Pandas" : "Algorithms · CF Mix",
+      difficulty: difficulty === "hard" ? "Hard" : "Medium",
+      title: `${cfPair[0]?.name || "Partition Scheduler"} Optimizer`,
+      prompt: `You are building a real-time ${role} service that fuses two algorithmic patterns: ${cfPair[0]?.tags.join(", ")} (from CF ${cfPair[0]?.id}) and ${cfPair[1]?.tags.join(", ")} (from CF ${cfPair[1]?.id}).\n\nGiven an array of task descriptors with start time, cost, and priority weight, compute the optimal assignment minimizing the maximum load across workers while honoring strict ordering constraints. Your solution should run cleanly on large inputs, avoid quadratic scans, and handle ties deterministically.`,
+      constraints: [
+        "1 ≤ n ≤ 2 × 10⁵",
+        `Target complexity: O(n log n) or better`,
+        "Handle duplicate weights, empty inputs, and single-element arrays",
+      ],
+      examples: [
+        {
+          input: "nums = [4, 2, 7, 1, 5], k = 2",
+          output: "10",
+          explanation: "Partitioning into [4, 2, 1] and [7, 5] balances peak load optimally.",
+        },
+        {
+          input: "nums = [9], k = 1",
+          output: "9",
+          explanation: "Single element must go to the only worker.",
+        },
+      ],
+      sourceTag: `Inspired by CF ${cfPair.map((c) => c.id).join(" + ")}`,
+      cfIdsUsed: cfPair.map((c) => c.id),
+      starterCode: isAiRole
+        ? "def solve(nums, k):\n    # Implement your solution\n    pass\n"
+        : "function solve(nums, k) {\n  // Implement your solution\n  return 0;\n}\n",
+    },
+  });
+}
