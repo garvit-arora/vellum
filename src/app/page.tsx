@@ -314,6 +314,8 @@ export default function LandingPage() {
               </div>
               <Link
                 href="/policy"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#191919] hover:bg-[#F3F4F6]"
               >
                 Fairness Policy
