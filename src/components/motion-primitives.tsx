@@ -26,18 +26,15 @@ export function AppMotionProvider({ children }: { children: ReactNode }) {
 export function RouteTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={pathname}
-        initial={BLUR_FADE_VARIANTS.initial}
-        animate={BLUR_FADE_VARIANTS.animate}
-        exit={BLUR_FADE_VARIANTS.exit}
-        transition={BLUR_FADE_TRANSITION}
-        className="min-h-screen w-full"
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={pathname}
+      initial={false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={BLUR_FADE_TRANSITION}
+      className="min-h-screen w-full"
+    >
+      {children}
+    </motion.div>
   );
 }
 

@@ -277,7 +277,7 @@ export default function CandidateOnboardingPage({
       </header>
 
       <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-2xl flex-col items-center justify-center px-6 pb-20">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           {/* Step 1: About You (Notion clean centered form) */}
           {step === 0 && (
             <motion.section
