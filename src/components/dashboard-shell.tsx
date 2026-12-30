@@ -55,9 +55,9 @@ function categoryBadgeStyle(category: KitCategory) {
     };
   }
   return {
-    bg: "bg-[#F5F3FF]",
-    text: "text-[#7C3AED]",
-    border: "border-[#DDD6FE]",
+    bg: "bg-[#F9FAFB]",
+    text: "text-[#111827]",
+    border: "border-[#E5E7EB]",
     icon: Layers,
   };
 }
@@ -322,7 +322,7 @@ export function DashboardShell() {
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
                 categoryFilter === "All"
-                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  ? "bg-[#F3F4F6] text-[#111827]"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
@@ -336,7 +336,7 @@ export function DashboardShell() {
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
                 categoryFilter === "DSA"
-                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  ? "bg-[#F3F4F6] text-[#111827]"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
@@ -350,7 +350,7 @@ export function DashboardShell() {
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
                 categoryFilter === "System Design"
-                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  ? "bg-[#F3F4F6] text-[#111827]"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
@@ -364,7 +364,7 @@ export function DashboardShell() {
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
                 categoryFilter === "Hybrid"
-                  ? "bg-[#F3E8FF] text-[#6D28D9]"
+                  ? "bg-[#F3F4F6] text-[#111827]"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
@@ -374,7 +374,7 @@ export function DashboardShell() {
 
             <Link
               href="/signals"
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#6D28D9] bg-[#F5F3FF]/60 transition-colors hover:bg-[#F3E8FF]"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#111827] bg-[#F9FAFB]/60 transition-colors hover:bg-[#F3F4F6]"
             >
               <Radio className="h-4 w-4" />
               <span>Signal Radar</span>
@@ -414,7 +414,7 @@ export function DashboardShell() {
               setModalError(null);
               setModalOpen(true);
             }}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#6D28D9] text-[13.5px] font-medium text-white transition-colors hover:bg-[#5B21B6]"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#111827] text-[13.5px] font-medium text-white transition-colors hover:bg-[#27272A]"
           >
             <Plus className="h-4 w-4" />
             <span>New Interview Kit</span>
@@ -454,7 +454,7 @@ export function DashboardShell() {
                 setModalError(null);
                 setModalOpen(true);
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#6D28D9] px-4 text-sm font-medium text-white transition-colors hover:bg-[#5B21B6] md:hidden"
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#111827] px-4 text-sm font-medium text-white transition-colors hover:bg-[#27272A] md:hidden"
             >
               <Plus className="h-4 w-4" />
               <span>New Kit</span>
@@ -472,7 +472,7 @@ export function DashboardShell() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-medium text-[#6D28D9]">
+                    <span className="font-mono text-xs font-medium text-[#111827]">
                       {activeRun.runId}
                     </span>
                     <span className="rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-xs font-medium text-[#111827]">
@@ -570,7 +570,7 @@ export function DashboardShell() {
                   className={cn(
                     "rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all",
                     active
-                      ? "border-[#6D28D9] bg-[#6D28D9] text-white"
+                      ? "border-[#111827] bg-[#111827] text-white"
                       : "border-[#E5E7EB] bg-white text-[#374151] hover:border-[#C4B5FD] hover:bg-[#FAF5FF]"
                   )}
                 >
@@ -692,7 +692,7 @@ export function DashboardShell() {
                       <span className="font-medium">{kit.role}</span>{" "}
                       <span className="text-sm text-[#6B7280]">· {kit.title}</span>
                     </span>
-                    <span className="shrink-0 text-xs font-medium text-[#6D28D9]">
+                    <span className="shrink-0 text-xs font-medium text-[#111827]">
                       Copy link
                     </span>
                   </button>
@@ -889,7 +889,7 @@ export function DashboardShell() {
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
                       placeholder="e.g. Idempotent Webhook Engine"
-                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -901,7 +901,7 @@ export function DashboardShell() {
                       value={draftRole}
                       onChange={(e) => setDraftRole(e.target.value)}
                       placeholder="e.g. Staff Backend Engineer"
-                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -919,7 +919,7 @@ export function DashboardShell() {
                         className={cn(
                           "rounded-lg border px-2 py-2 text-xs font-medium transition-colors",
                           draftCategory === cat
-                            ? "border-[#6D28D9] bg-[#6D28D9] text-white"
+                            ? "border-[#111827] bg-[#111827] text-white"
                             : "border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F9FAFB]"
                         )}
                       >
@@ -938,7 +938,7 @@ export function DashboardShell() {
                     value={draftJD}
                     onChange={(e) => setDraftJD(e.target.value)}
                     placeholder="Paste role responsibilities, scale targets, or technical requirements..."
-                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:outline-none"
                   />
                 </div>
 
@@ -951,7 +951,7 @@ export function DashboardShell() {
                     value={draftSeeds}
                     onChange={(e) => setDraftSeeds(e.target.value)}
                     placeholder="Split-brain failover&#10;Out-of-order event replay"
-                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:outline-none"
                   />
                 </div>
 
@@ -960,7 +960,7 @@ export function DashboardShell() {
                     type="checkbox"
                     checked={pauseAfterTwo}
                     onChange={(e) => setPauseAfterTwo(e.target.checked)}
-                    className="h-4 w-4 accent-[#6D28D9]"
+                    className="h-4 w-4 accent-[#111827]"
                   />
                   <span>
                     Pause automatically after step 2 (`synthesize_problem`) to
@@ -986,7 +986,7 @@ export function DashboardShell() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#6D28D9] px-4 py-2 text-sm font-medium text-white hover:bg-[#5B21B6] disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-sm font-medium text-white hover:bg-[#27272A] disabled:opacity-60"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Run Checkpointed Pipeline</span>
