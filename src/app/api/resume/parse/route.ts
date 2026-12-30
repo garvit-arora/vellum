@@ -4,6 +4,7 @@ import { extractText } from "unpdf";
 import { callAzureOpenAIJson } from "@/lib/azure-openai";
 import { saveCandidateProfile } from "@/lib/candidate-store";
 import { runHybridRagSearch } from "@/lib/hybrid-rag";
+import { uploadResumeToFutureAgiKB } from "@/lib/future-agi-kb";
 
 const SKILL_REGEX =
   /\b(react|next\.?js|typescript|javascript|node\.?js|python|go|golang|rust|java|c\+\+|sql|postgres|postgresql|mysql|mongodb|redis|kafka|rabbitmq|docker|kubernetes|aws|azure|gcp|graphql|grpc|rest|llm|rag|pytorch|tensorflow|openai|langchain|distributed|microservices|ci\/cd|terraform|linux|fastapi|django|flask|tailwind|prisma|supabase|firebase)\b/gi;
@@ -147,9 +148,22 @@ export async function POST(req: NextRequest) {
     topK: 4,
   });
 
+  // Upload sanitized resume to Future AGI Knowledge Base (and log a traceAI span)
+  const kbUpload =
+    sanitized.length >= 20
+      ? await uploadResumeToFutureAgiKB({
+          candidateId: profile.candidateId,
+          candidateName: profile.name,
+          kitId,
+          sanitizedText: sanitized,
+          originalFileName: resumeFileName || undefined,
+        })
+      : { ok: false, kbName: "vellum-candidate-resumes", error: "Resume text too short" };
+
   return NextResponse.json({
     ok: true,
     chunkCount: resumeChunks.length,
+    futureAgiKb: kbUpload,
     profile: {
       candidateId: profile.candidateId,
       name: profile.name,
