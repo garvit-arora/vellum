@@ -218,8 +218,13 @@ export default function LandingPage() {
             className="relative z-10 flex h-screen flex-col justify-between"
           >
             <nav className="flex items-center justify-between px-6 py-5 sm:px-8">
-              <span className="font-display text-[22px] font-medium tracking-[-0.02em] text-black sm:text-[26px]">
-                Vellum® <span className="ml-1 opacity-80">✳︎</span>
+              <span className="inline-flex items-center gap-2.5 font-display text-[22px] font-medium tracking-[-0.02em] text-black sm:text-[26px]">
+                <img
+                  src="/vellum.png"
+                  alt="Vellum"
+                  className="h-8 w-8 rounded-lg object-contain sm:h-9 sm:w-9"
+                />
+                <span>Vellum®</span>
               </span>
               <button
                 type="button"
@@ -283,13 +288,20 @@ export default function LandingPage() {
             className="relative z-20 flex min-h-screen w-full flex-col justify-between bg-[#F7F7F7] px-8 py-8 sm:px-14 md:w-1/2"
           >
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setStage("landing")}
-                className="font-mono text-xs text-[#6B7280] hover:text-[#191919]"
-              >
-                ← Back
-              </button>
+              <div className="flex items-center gap-4">
+                <img
+                  src="/vellum.png"
+                  alt="Vellum"
+                  className="h-7 w-7 rounded-md object-contain"
+                />
+                <button
+                  type="button"
+                  onClick={() => setStage("landing")}
+                  className="font-mono text-xs text-[#6B7280] hover:text-[#191919]"
+                >
+                  ← Back
+                </button>
+              </div>
               <Link
                 href="/policy"
                 className="rounded-md border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#191919] hover:bg-[#F3F4F6]"

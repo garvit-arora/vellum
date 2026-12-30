@@ -286,9 +286,11 @@ export function DashboardShell() {
         <div>
           {/* Brand Header */}
           <div className="flex items-center gap-2.5 px-2 pb-4">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6D28D9] text-white">
-              <VellumMark className="h-4 w-4" />
-            </span>
+            <img
+              src="/vellum.png"
+              alt="Vellum"
+              className="h-8 w-8 shrink-0 rounded-lg object-contain"
+            />
             <div>
               <p className="font-display text-[15px] font-semibold leading-tight text-[#111827]">
                 Vellum

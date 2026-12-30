@@ -25,6 +25,11 @@ export const metadata: Metadata = {
   title: "Vellum",
   description:
     "Future AGI Hacks (PS-03: Hiring & People). Recruiter console for novel question generation, live voice interviews, and evidence-linked rubrics.",
+  icons: {
+    icon: "/vellum.png",
+    shortcut: "/vellum.png",
+    apple: "/vellum.png",
+  },
 };
 
 export default function RootLayout({

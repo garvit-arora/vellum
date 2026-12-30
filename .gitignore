@@ -17,7 +17,7 @@ build/
 # Runtime persistent data & legacy locked files
 .data/
 data/
-public/
+public/models/
 
 # Logs & misc
 *.log
