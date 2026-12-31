@@ -1,55 +1,85 @@
-# Vellum — AI Technical Interview & Question Verification Platform
+<div align="center">
 
-Built for **Future AGI Hacks (Problem Statement 03: Hiring & People)**.  
-Strict monochrome UI (`#000000` / `#0A0A0A` / `#FFFFFF` / `#A3A3A3` / `1px solid rgba(255,255,255,0.12)`), powered by **Azure OpenAI**, **React Bits** (`@react-bits/BlurText`, `Waves`, `ShinyText`), **Motion (`motion/react`)**, **Monaco Editor**, **Excalidraw**, and an instrumented **Future AGI** loop (`traceAI` + Omega Memory + `agent-learning-kit` gates).
+<img src="./public/vellum.png" alt="Vellum" width="56" />
 
-## Quick Start
+# Vellum
 
-```bash
-# 1. Install dependencies
-npm install
+**Voice-first AI technical interviews that adapt to the real role.**
 
-# 2. Configure environment variables
-cp .env.example .env.local
-# Fill in AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_DEPLOYMENT, AZURE_OPENAI_API_KEY
-# Optionally fill in FI_API_KEY, FI_SECRET_KEY, OMEGA_API_URL, OMEGA_API_KEY
+[Launch Vellum](https://vellum-ul36.onrender.com) · [Fairness Policy](https://vellum-ul36.onrender.com/policy)
 
-# 3. Start development server
-npm run dev
-```
+</div>
 
-Open `http://localhost:3000`.
+---
 
-### Verification Commands
+## Overview
 
-```bash
-npm run typecheck
-npm run build
-```
+Vellum replaces static LeetCode question banks with live, role-adaptive technical interviews. Every session combines real-world problem generation, natural voice conversation, role-specific interactive workbenches, layered anti-cheat and prompt-injection guardrails, and full observability backed by **Future AGI** and **Sarvam AI**.
 
-## Screens & Architecture
+Designed for modern hiring teams and non-technical recruiters alike, Vellum handles everything from candidate intake forms and automated outreach workflows to live proctored interviews and evidence-linked evaluation reports.
 
-| Route | Purpose |
-|---|---|
-| `/` | Recruiter Dashboard: compact left rail, collapsible sidebar (`Last Updates`, `Shared`, `Saved`, `Archived`), `⌘K` search, 4 action triggers, Azure OpenAI generation modal, and kit verification badges. |
-| `/room/[id]/prep` | Pre-Check & Consent: live WebRTC camera/mic permission check (grayscale local preview), PII/fairness notice, and required consent gates. |
-| `/room/[id]` | Live Interview Room: asymmetric AI transcript + `Listening`/`Thinking`/`Speaking` badge, React Bits monochrome `Waves` horizon, WebRTC candidate feed, Azure OpenAI follow-up turn input, floating bottom dock, switchable **Monaco Editor** (with live `node:vm` sandbox runner), **Excalidraw** (System Design whiteboard), and live **traceAI** span drawer. |
-| `/runs/[runId]` | Traces & Rubric Report: `traceAI` waterfall spans with UUID trace/span IDs, `agent-learning-kit` gate verdicts, sandbox test-case results, Omega Memory anti-memorization check, and evidence-linked rubric table. |
+---
 
-## API Endpoints
+## Why Vellum
 
-- `GET /api/status` — honest runtime status for Azure OpenAI, Future AGI trace/Omega sync, sandbox mode, and local store counts (never exposes secrets).
-- `GET /api/kits`, `POST /api/kits` — list and persist interview kits in `.data/vellum-store.json`.
-- `POST /api/kits/generate` — durable pipeline: `jd.parse` → `omega.memory.lookup` → Azure OpenAI generation (`zod`-validated JSON) → isolated `node:vm` reference test execution → `agent-learning-kit` gates (`novelty`, `solvability`, `faithfulness`, `fairness_pii`) → Omega Memory & `traceAI` persistence.
-- `POST /api/sandbox/run` — runs candidate code from Monaco against the kit's test suite in an isolated `node:vm` context (no `require`, `process`, `fs`, or `fetch`).
-- `POST /api/interview/turn` — live Azure OpenAI technical interviewer follow-up turn.
-- `POST /api/interview/evaluate` — evidence-linked rubric scorer via Azure OpenAI.
-- `GET /api/runs`, `GET /api/runs/[runId]` — fetch real persisted `traceAI` runs and Omega Memory records.
+- **No Stale Question Banks:** Continuously refreshes live engineering news and incidents every 6 hours, synthesizing novel, un-googlable problems tailored to the role.
+- **Role-Specific Interviews:** Every track runs 4 dedicated rounds and exposes only the tools that belong to that role. No forced generic loop across every hire.
+- **Built for Fairness & Trust:** Evaluates strictly on session evidence (transcript excerpts, code runs, whiteboard architecture, and workbench submissions). Never scores age, gender, ethnicity, college pedigree, or appearance.
+- **Production Guardrails:** Layered pre- and post-inference firewall protects interviewer identity, blocks prompt injection and score manipulation, and honors natural voice requests to end the session.
+- **Zero-Friction Recruiter OS:** Manage 46+ full-time and internship kits, build candidate forms with AI, trigger outreach from Google Sheets/Excel/Forms, and issue permanent one-time invite links.
 
-## Environment Variables
+---
 
-See [.env.example](.env.example). Supports both Azure OpenAI `chat_completions` and `responses` API styles via `AZURE_OPENAI_API_STYLE`. When `FI_API_KEY` + `FI_SECRET_KEY` are set, traces are also forwarded to `FI_TRACE_ENDPOINT`; when omitted, traces and Omega Memory persist locally in `.data/vellum-store.json`.
+## Role-Adaptive Interview Tracks
 
-## Hallucination-Prevention Note
+| Track | Dedicated Tools | Interview Flow |
+| :--- | :--- | :--- |
+| **Data Science & Analytics** | SQL Lab, Code *(+ MCQ for non-senior)* | Intro → SQL & Funnel Analysis → Python & Data Modeling → Metrics & Experimentation |
+| **AI / ML / LLM Engineering** | Prompt & Eval Arena, Code *(+ Board for senior)* | Intro → Applied Python & Data → Prompt & Eval Arena → AI Reliability & Bar Raiser |
+| **SRE / Cloud / DevOps** | Incident Console, Whiteboard | Intro → Incident Triage Lab → Reliability Architecture → On-Call & Bar Raiser |
+| **Security & Trust** | PR Diff Review, Code | Intro → PR Security Audit → Secure Implementation → Threat Modeling |
+| **Product & Growth** | Case Canvas, Whiteboard | Intro → Product Case Canvas → Flow & Architecture → Strategy & Trade-offs |
+| **Backend & API Platform** | PR Diff / API Inspector, Whiteboard, Code | Intro → PR Diff or API Review → Distributed System Design → Scale & Bar Raiser |
+| **Frontend & Mobile** | Code, PR Diff Review | Intro → UI Coding & State → PR Diff & Perf Review → Craft & Bar Raiser |
+| **Software Engineering & Internships** | Code, Whiteboard *(+ MCQ for non-senior)* | Intro → Coding & Problem Solving → System Walkthrough → Collaboration & Growth |
 
-**Zero unverified outputs enter live rooms or rubric scores:** Every generated coding prompt is parsed with strict `zod` schemas and must pass actual execution of its `referenceSolution` against every generated edge test case in the isolated `node:vm` sandbox before leaving `blocked` status. Every rubric criterion requires a verbatim `evidenceQuote` from the candidate transcript or sandbox output; if evidence is missing, the grader must return `score: null` rather than inventing a score, and missing Azure OpenAI credentials fail transparently with HTTP `503` instead of returning fake mock data.
+---
+
+## Interactive Interview Workbenches
+
+- **Monaco Code Editor:** Multi-language live coding with Easy, Medium, and Hard difficulty support and strict AI-judged test execution.
+- **Excalidraw Architecture Board:** System design canvas evaluated directly on candidate command or voice request.
+- **SQL Lab:** Sample schema and live table preview paired with a query editor for data and analytics roles.
+- **PR Diff Review:** Color-coded unified diffs where candidates flag bugs and race conditions line by line.
+- **Incident Console:** Animated p99 latency spikes and severity-filterable production logs for live outage triage.
+- **Prompt & Eval Arena:** System prompt refinement paired with grounding test cases and pass/fail checks.
+- **API Inspector:** Webhook payload inspection with live JSON validation, idempotency, and security review.
+- **Product Case Canvas:** Structured cards for North-Star metrics, trade-offs, and two-week rollout plans.
+- **Adaptive MCQ Fallback:** Gentle concept checks automatically unlocked only for non-senior and internship candidates when stuck. Disabled for senior and staff roles.
+
+---
+
+## Integrity, Guardrails & Reliability
+
+- **Proctoring & Fullscreen Enforcement:** Mandatory camera, microphone, and Entire Screen sharing during onboarding. Exiting fullscreen triggers a **15-second red countdown** and automatically ends and submits the session if the candidate does not return.
+- **10-Warning Audit Trail:** Tracks tab switches, lost focus, multi-display setups, camera occlusion, and gaze/phone distractions.
+- **One-Time Expiring Links:** Every candidate receives a unique token that permanently expires when the interview finishes, times out, or closes.
+- **Resumable Candidate Onboarding:** Form entries, step progress, and uploaded resumes are preserved if a candidate accidentally closes their browser mid-onboarding.
+- **Prompt-Injection Firewall:** Blocks instruction overrides, system-prompt exfiltration, self-scoring requests, solution extraction, and model identity probes. All blocked attempts are recorded in Future AGI traces.
+
+---
+
+## Powered By
+
+- **Future AGI:** Distributed tracing (`OTLP/HTTP`), Knowledge Base storage for scrubbed candidate resumes and form responses, and closed-loop question calibration.
+- **Sarvam AI:** Low-latency voice-first speech-to-text and distinct multi-round text-to-speech (`bulbul:v3`).
+- **Azure OpenAI:** Role-specialized problem synthesis, adaptive live interviewing, and evidence-linked rubric evaluation.
+- **MongoDB Atlas & Resend:** Persistent recruiter accounts, durable job forms, workflows, token expiration, and automated Round 1 & report emails.
+
+---
+
+<div align="center">
+
+Built by the Vellum team for **Future AGI Hacks (Problem Statement 03: Hiring & People)**.
+
+</div>
