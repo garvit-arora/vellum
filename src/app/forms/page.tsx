@@ -45,6 +45,10 @@ import {
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import { FormPublishedDashboard } from "@/components/form-published-dashboard";
 import {
+  FormTemplatesModal,
+  type FormTemplate,
+} from "@/components/form-templates-modal";
+import {
   defaultFormBlocks,
   type FormBlock,
   type FormBlockType,
@@ -305,6 +309,7 @@ export default function TallyStyleFormBuilderPage() {
   // Right History panel — COLLAPSED by default!
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const roleRef = useRef<HTMLDivElement | null>(null);
 
@@ -428,6 +433,19 @@ export default function TallyStyleFormBuilderPage() {
     setAutoSendInvite(f.autoSendInvite);
     setBlocks(f.blocks && f.blocks.length > 0 ? f.blocks : defaultFormBlocks());
     setHistoryOpen(false);
+    setView("editor");
+  };
+
+  const applyTemplate = (tpl: FormTemplate) => {
+    setActiveId(null);
+    setTitle(tpl.name);
+    setBlocks(
+      tpl.blocks.map((b, i) => ({
+        ...b,
+        id: `tpl-${Date.now()}-${i}`,
+      }))
+    );
+    setTemplatesOpen(false);
     setView("editor");
   };
 
@@ -691,7 +709,14 @@ export default function TallyStyleFormBuilderPage() {
                     {forms.length}
                   </span>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setTemplatesOpen(true)}
+                    className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] hover:border-[#111827] hover:text-[#111827]"
+                  >
+                    Use a template
+                  </button>
                   <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#F3F4F6] text-[10px] font-semibold uppercase text-[#111827]">
                     {initials}
                   </span>
@@ -792,6 +817,14 @@ export default function TallyStyleFormBuilderPage() {
               )}
             >
               <Settings className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTemplatesOpen(true)}
+              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              Templates
             </button>
 
             {activeId && (
@@ -1371,6 +1404,13 @@ export default function TallyStyleFormBuilderPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Templates Gallery Popup */}
+      <FormTemplatesModal
+        open={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onSelect={applyTemplate}
+      />
 
       {/* Tally-style 2-Column "/" Block Picker Modal */}
       <AnimatePresence>
