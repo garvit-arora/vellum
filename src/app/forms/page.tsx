@@ -48,12 +48,13 @@ import {
   FormTemplatesModal,
   type FormTemplate,
 } from "@/components/form-templates-modal";
+import { FormImportModal } from "@/components/form-import-modal";
 import {
   defaultFormBlocks,
   type FormBlock,
   type FormBlockType,
   type JobFormRecord,
-} from "@/lib/form-store";
+} from "@/lib/form-types";
 import { cn } from "@/lib/utils";
 
 interface CatalogItem {
@@ -310,6 +311,7 @@ export default function TallyStyleFormBuilderPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const roleRef = useRef<HTMLDivElement | null>(null);
 
@@ -712,6 +714,13 @@ export default function TallyStyleFormBuilderPage() {
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
+                    onClick={() => setImportOpen(true)}
+                    className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] hover:border-[#111827] hover:text-[#111827]"
+                  >
+                    Import form
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setTemplatesOpen(true)}
                     className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#374151] hover:border-[#111827] hover:text-[#111827]"
                   >
@@ -819,6 +828,13 @@ export default function TallyStyleFormBuilderPage() {
               <Settings className="h-4 w-4" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              Import
+            </button>
             <button
               type="button"
               onClick={() => setTemplatesOpen(true)}
@@ -1404,6 +1420,18 @@ export default function TallyStyleFormBuilderPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Import Form Modal */}
+      <FormImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(importedTitle, importedBlocks) => {
+          setActiveId(null);
+          setTitle(importedTitle);
+          setBlocks(importedBlocks);
+          setView("editor");
+        }}
+      />
 
       {/* Templates Gallery Popup */}
       <FormTemplatesModal

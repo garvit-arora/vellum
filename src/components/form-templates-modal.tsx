@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Search, X } from "lucide-react";
-import type { FormBlock } from "@/lib/form-store";
+import type { FormBlock } from "@/lib/form-types";
 import { cn } from "@/lib/utils";
 
 export interface FormTemplate {

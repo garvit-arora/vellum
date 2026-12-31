@@ -14,7 +14,7 @@ import {
   Pencil,
   Workflow,
 } from "lucide-react";
-import type { JobFormRecord } from "@/lib/form-store";
+import type { JobFormRecord } from "@/lib/form-types";
 import { cn } from "@/lib/utils";
 
 type PubTab = "insights" | "submissions" | "share" | "integrations" | "settings";
