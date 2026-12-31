@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useRef, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -41,7 +41,8 @@ import {
   BLUR_FADE_TRANSITION,
   BLUR_FADE_VARIANTS,
 } from "@/components/motion-primitives";
-import { EXPANDED_ROLE_KITS, INTERVIEW_ROUNDS } from "@/lib/role-bank";
+import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
+import { getRoleBlueprint } from "@/lib/role-difficulty";
 import { detectEndInterviewIntent } from "@/lib/interview-guardrails";
 import {
   PHASE1_SHELL_KITS,
@@ -148,7 +149,7 @@ export default function LiveRoomPage({
   const isRecordingRef = useRef(false);
   const mountedRef = useRef(true);
   const endedRef = useRef(false);
-  const remainingRef = useRef<number>(INTERVIEW_ROUNDS[0].maxSeconds);
+  const remainingRef = useRef<number>(480);
   const roundIdxRef = useRef(0);
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const warningCooldownRef = useRef<Record<string, number>>({});
@@ -173,7 +174,7 @@ export default function LiveRoomPage({
   const [roundIdx, setRoundIdx] = useState(0);
   const [transitionRound, setTransitionRound] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(
-    INTERVIEW_ROUNDS[0].maxSeconds
+    480
   );
 
   const [micOn, setMicOn] = useState(true);
@@ -231,7 +232,12 @@ export default function LiveRoomPage({
     PHASE1_SHELL_KITS.find((k) => k.id === id) ??
     PHASE1_SHELL_KITS[0];
   const displayKit = kit ?? fallbackKit;
-  const activeRound = INTERVIEW_ROUNDS[roundIdx] ?? INTERVIEW_ROUNDS[0];
+  const blueprint = useMemo(
+    () => getRoleBlueprint(kit?.role ?? "Software Engineer", kit?.category),
+    [kit?.role, kit?.category]
+  );
+  const roleRounds = blueprint.rounds;
+  const activeRound = roleRounds[roundIdx] ?? roleRounds[0];
 
   // Re-attach webcam stream whenever switching between main stage and PiP code mode
   useEffect(() => {
@@ -490,9 +496,9 @@ export default function LiveRoomPage({
       if (endedRef.current) return;
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
-          if (roundIdxRef.current < INTERVIEW_ROUNDS.length - 1) {
+          if (roundIdxRef.current < roleRounds.length - 1) {
             void advanceToNextRound();
-            return INTERVIEW_ROUNDS[roundIdxRef.current + 1].maxSeconds;
+            return roleRounds[roundIdxRef.current + 1].maxSeconds;
           }
           void finishInterview(false);
           return 0;
@@ -940,9 +946,9 @@ export default function LiveRoomPage({
     setTurnError(null);
     setStatus("Thinking");
 
-    const roundToUse = overrideRound ?? INTERVIEW_ROUNDS[roundIdxRef.current].round;
+    const roundToUse = overrideRound ?? roleRounds[roundIdxRef.current]?.round ?? 1;
     const roundMeta =
-      INTERVIEW_ROUNDS.find((r) => r.round === roundToUse) ?? INTERVIEW_ROUNDS[0];
+      roleRounds.find((r) => r.round === roundToUse) ?? roleRounds[0];
 
     let nextHistory = transcriptRef.current;
     if (candidateMessage?.trim()) {
@@ -998,7 +1004,7 @@ export default function LiveRoomPage({
         : false;
       if (endingNow) return;
       const activeSpeaker = advancedRound
-        ? (INTERVIEW_ROUNDS[roundIdxRef.current]?.speaker ?? roundMeta.speaker)
+        ? (roleRounds[roundIdxRef.current]?.speaker ?? roundMeta.speaker)
         : roundMeta.speaker;
       await speakInstantLine(data.reply, activeSpeaker);
     } catch {
@@ -1013,14 +1019,14 @@ export default function LiveRoomPage({
   // Next Round ALWAYS resets busy lock, transitions cleanly, and dynamically speaks the opener when triggered manually
   const advanceToNextRound = async (speakOpener = true) => {
     const curr = roundIdxRef.current;
-    if (curr >= INTERVIEW_ROUNDS.length - 1 || endedRef.current) return;
+    if (curr >= roleRounds.length - 1 || endedRef.current) return;
     clearSpeakWatchdog();
     stopGlobalAudio();
     speakSeqRef.current++;
     isAiBusyRef.current = false;
     isSpeakingRef.current = false;
     const nextIdx = curr + 1;
-    const nextRound = INTERVIEW_ROUNDS[nextIdx];
+    const nextRound = roleRounds[nextIdx];
 
     roundIdxRef.current = nextIdx;
     setRoundIdx(nextIdx);
@@ -1064,7 +1070,7 @@ export default function LiveRoomPage({
         prefetched = null;
       }
       if (prefetched && prefetched.trim()) {
-        void speakInstantLine(prefetched.trim(), INTERVIEW_ROUNDS[0].speaker);
+        void speakInstantLine(prefetched.trim(), roleRounds[0].speaker);
       } else {
         void askAi({ isOpening: true, overrideRound: 1 });
       }
@@ -1376,7 +1382,7 @@ export default function LiveRoomPage({
         </div>
 
         <div className="flex items-center gap-2.5">
-          {roundIdx < INTERVIEW_ROUNDS.length - 1 && (
+          {roundIdx < roleRounds.length - 1 && (
             <button
               type="button"
               onClick={() => void advanceToNextRound()}
@@ -1794,7 +1800,7 @@ export default function LiveRoomPage({
               <div className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-[0_32px_90px_-24px_rgba(17,24,39,0.28)]">
                 {/* 4-round stepper header with shared sliding indicator */}
                 <nav className="flex items-center gap-1 border-b border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
-                  {INTERVIEW_ROUNDS.map((r) => {
+                  {roleRounds.map((r) => {
                     const isCurrent = r.round === activeRound.round;
                     const isDone = r.round < activeRound.round;
                     return (
@@ -1942,23 +1948,25 @@ export default function LiveRoomPage({
 
           <span className="mx-1 h-6 w-px bg-[#E5E7EB]" />
 
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            type="button"
-            onClick={() => setActiveDrawer((d) => (d === "code" ? "none" : "code"))}
-            className={cn(
-              "flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors",
-              activeDrawer === "code"
-                ? "bg-[#2383E2] text-white"
-                : "bg-[#F3F4F6] text-[#191919]"
-            )}
-          >
-            <Code2 className="h-4 w-4" />
-            <span className="hidden sm:inline">Code</span>
-          </motion.button>
+          {blueprint.allowedTools.includes("code") && (
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              type="button"
+              onClick={() => setActiveDrawer((d) => (d === "code" ? "none" : "code"))}
+              className={cn(
+                "flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors",
+                activeDrawer === "code"
+                  ? "bg-[#2383E2] text-white"
+                  : "bg-[#F3F4F6] text-[#191919]"
+              )}
+            >
+              <Code2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Code</span>
+            </motion.button>
+          )}
 
-          {activeRound.round >= 3 && (
+          {blueprint.allowedTools.includes("whiteboard") && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -1978,48 +1986,34 @@ export default function LiveRoomPage({
             </motion.button>
           )}
 
-          <div className="relative">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              type="button"
-              onClick={() => setWbMenuOpen((o) => !o)}
-              className={cn(
-                "flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors",
-                activeDrawer === "workbench" || wbMenuOpen
-                  ? "bg-[#111827] text-white"
-                  : "bg-[#F3F4F6] text-[#191919]"
-              )}
-            >
-              <span>Tools</span>
-            </motion.button>
-            <AnimatePresence>
-              {wbMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.96 }}
-                  transition={{ duration: 0.16 }}
-                  className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-2xl"
-                >
-                  {WORKBENCH_LIST.map((item) => {
-                    const WbIcon = item.icon;
-                    return (
-                      <button
-                        key={item.kind}
-                        type="button"
-                        onClick={() => void openWorkbench(item.kind)}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#374151] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
-                      >
-                        <WbIcon className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          {WORKBENCH_LIST.filter((item) =>
+            blueprint.allowedTools.includes(item.kind)
+          ).map((item) => {
+            const WbIcon = item.icon;
+            const isOpen = activeDrawer === "workbench" && wbKind === item.kind;
+            return (
+              <motion.button
+                key={item.kind}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                type="button"
+                onClick={() =>
+                  isOpen
+                    ? setActiveDrawer("none")
+                    : void openWorkbench(item.kind)
+                }
+                className={cn(
+                  "flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors",
+                  isOpen
+                    ? "bg-[#111827] text-white"
+                    : "bg-[#F3F4F6] text-[#191919]"
+                )}
+              >
+                <WbIcon className="h-4 w-4" />
+                <span className="hidden sm:inline">{item.label}</span>
+              </motion.button>
+            );
+          })}
 
           <motion.button
             whileHover={{ scale: 1.07 }}

@@ -159,3 +159,472 @@ export function getRoleSpecialization(
       "ROLE SPECIALIZATION: Offer Easy, Medium, or Hard in Round 2. Use [TOOL:open_mcq] only for non-senior candidates when they get stuck or request simpler options.",
   };
 }
+
+export type RoleToolId =
+  | "code"
+  | "whiteboard"
+  | "sql"
+  | "pr_diff"
+  | "incident"
+  | "prompt_eval"
+  | "api_inspector"
+  | "product_case"
+  | "mcq";
+
+export interface RoleRound {
+  round: number;
+  title: string;
+  speaker: "shubh" | "priya" | "aditya" | "kavya";
+  color: string;
+  textColor: string;
+  maxSeconds: number;
+  openingLine: string;
+  instruction: string;
+}
+
+export interface RoleBlueprint {
+  allowedTools: RoleToolId[];
+  rounds: RoleRound[];
+}
+
+export function getRoleBlueprint(
+  role: string,
+  category?: string
+): RoleBlueprint {
+  const lower = `${role} ${category ?? ""}`.toLowerCase();
+  const senior = isSeniorRole(role);
+
+  // 1. Data Science / Analytics / BI
+  if (/\b(data scien|analytics|bi engineer|data analyst)\b/.test(lower)) {
+    return {
+      allowedTools: senior ? ["sql", "code"] : ["sql", "code", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and what made you apply for this data role.",
+          instruction: "Warmly ask about their background and one data project they are proud of.",
+        },
+        {
+          round: 2,
+          title: "SQL & Funnel Analysis",
+          speaker: "priya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine:
+            "Let's jump into SQL. I've opened the SQL Lab with a sample table. Walk me through how you'd query it.",
+          instruction: "Focus on SQL joins, window functions, conversion funnels, and edge cases. Use [TOOL:open_sql].",
+        },
+        {
+          round: 3,
+          title: "Python & Data Modeling",
+          speaker: "aditya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Now let's test practical Python and data modeling. Would you like an Easy, Medium, or Hard problem?",
+          instruction: "Keep coding Easy to Medium with Pandas/data pipelines. Open code editor with [TOOL:open_code].",
+        },
+        {
+          round: 4,
+          title: "Metrics & Experimentation",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "For our final round, tell me how you design an A/B test when traffic is noisy.",
+          instruction: "Probe statistical rigor, guardrail metrics, sample bias, and business impact.",
+        },
+      ],
+    };
+  }
+
+  // 2. AI / ML / LLM / Eval / Prompt
+  if (/\b(ai|ml|llm|rag|machine learning|inference|voice ai|eval|prompt)\b/.test(lower)) {
+    return {
+      allowedTools: senior
+        ? ["prompt_eval", "code", "whiteboard"]
+        : ["prompt_eval", "code", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and the most interesting AI system you've built.",
+          instruction: "Warmly ask about their AI engineering journey and real shipped projects.",
+        },
+        {
+          round: 2,
+          title: "Applied Python & Data",
+          speaker: "priya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Let's start with an approachable coding task. Would you prefer Easy or Medium?",
+          instruction: "Keep DSA Easy to Medium (practical Python/data logic). Open code with [TOOL:open_code].",
+        },
+        {
+          round: 3,
+          title: "Prompt & Eval Arena",
+          speaker: "aditya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine:
+            "Now let's test your AI depth in the Prompt & Eval Arena. How would you prevent hallucinations here?",
+          instruction: "Push VERY HARD on RAG failure modes, grounding, eval calibration, latency/cost, and prompt injection. Use [TOOL:open_prompt_eval].",
+        },
+        {
+          round: 4,
+          title: "AI Reliability & Bar Raiser",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: tell me about a model failure or hallucination you caught in production.",
+          instruction: "Probe hard production AI trade-offs, KV-cache, fine-tuning vs prompting, and safety.",
+        },
+      ],
+    };
+  }
+
+  // 3. SRE / Cloud / DevOps / Resilience / Build
+  if (/\b(sre|site reliability|devops|cloud|resilience|build|infra|chaos)\b/.test(lower)) {
+    return {
+      allowedTools: senior
+        ? ["incident", "whiteboard"]
+        : ["incident", "whiteboard", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me about a reliability incident you helped resolve end to end.",
+          instruction: "Warmly ask about their infra background and on-call ownership.",
+        },
+        {
+          round: 2,
+          title: "Incident Triage Lab",
+          speaker: "priya",
+          color: "#fef2f2",
+          textColor: "#991b1b",
+          maxSeconds: 480,
+          openingLine:
+            "I've opened the Incident Console with live logs and a p99 spike. What's your first hypothesis?",
+          instruction: "Probe log triage, retry storms, circuit breakers, and immediate mitigation. Use [TOOL:open_incident].",
+        },
+        {
+          round: 3,
+          title: "Reliability Architecture",
+          speaker: "aditya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine:
+            "Let's map out a resilient architecture on the whiteboard to prevent this class of outage.",
+          instruction: "Probe SLOs, backpressure, multi-region failover, and blast radius. Use [TOOL:open_board].",
+        },
+        {
+          round: 4,
+          title: "On-Call & Bar Raiser",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: how do you balance shipping velocity against reliability SLOs?",
+          instruction: "Evaluate blameless postmortems, automation mindset, and engineering judgment.",
+        },
+      ],
+    };
+  }
+
+  // 4. Security / Trust
+  if (/\b(security|zero[- ]trust|privacy|trust)\b/.test(lower)) {
+    return {
+      allowedTools: senior ? ["pr_diff", "code"] : ["pr_diff", "code", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and a subtle security flaw you once uncovered.",
+          instruction: "Warmly learn about their security background and practical mindset.",
+        },
+        {
+          round: 2,
+          title: "PR Security Audit",
+          speaker: "priya",
+          color: "#fef2f2",
+          textColor: "#991b1b",
+          maxSeconds: 480,
+          openingLine:
+            "I've opened a PR diff for review. Click any risky lines and talk me through the vulnerabilities.",
+          instruction: "Focus on signature verification, replay attacks, authz, and race conditions. Use [TOOL:open_pr_diff].",
+        },
+        {
+          round: 3,
+          title: "Secure Implementation",
+          speaker: "aditya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Let's write a hardened helper in code. Would you prefer Easy, Medium, or Hard?",
+          instruction: "Focus on safe token checks, sanitization, and rate limits. Use [TOOL:open_code].",
+        },
+        {
+          round: 4,
+          title: "Threat Modeling",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: how would you design zero-downtime key rotation without breaking live clients?",
+          instruction: "Evaluate defense-in-depth thinking and pragmatic security trade-offs.",
+        },
+      ],
+    };
+  }
+
+  // 5. Product / Growth / Marketplace
+  if (/\b(product|growth|marketplace)\b/.test(lower)) {
+    return {
+      allowedTools: senior
+        ? ["product_case", "whiteboard"]
+        : ["product_case", "whiteboard", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and a product change you shipped that moved a real metric.",
+          instruction: "Focus on user empathy, ownership, and measurable outcomes.",
+        },
+        {
+          round: 2,
+          title: "Product Case Canvas",
+          speaker: "priya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine:
+            "I've opened the Case Canvas. Walk me through your North-Star metric and trade-offs.",
+          instruction: "Probe prioritization, constraints, what NOT to build, and rollout phasing. Use [TOOL:open_case].",
+        },
+        {
+          round: 3,
+          title: "Flow & Architecture",
+          speaker: "aditya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Sketch the end-to-end user and system flow on the whiteboard.",
+          instruction: "Explore edge cases, instrumentation, and experiment tracking. Use [TOOL:open_board].",
+        },
+        {
+          round: 4,
+          title: "Strategy & Trade-offs",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: tell me about a time two stakeholders disagreed on priority.",
+          instruction: "Assess decision clarity, communication, and product taste.",
+        },
+      ],
+    };
+  }
+
+  // 6. API Platform / Backend / Fintech / Database / Platform
+  if (/\b(api|webhook|backend|fintech|database|platform)\b/.test(lower)) {
+    const usePr = senior;
+    return {
+      allowedTools: senior
+        ? ["pr_diff", "whiteboard", "code"]
+        : ["api_inspector", "whiteboard", "code"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and the hardest backend system you've owned.",
+          instruction: "Warmly explore production ownership and scale experience.",
+        },
+        {
+          round: 2,
+          title: usePr ? "PR Diff Review" : "API & Contract Review",
+          speaker: "priya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine: usePr
+            ? "I've opened a backend PR diff. Click any buggy lines and walk me through your review."
+            : "I've opened the API Inspector with a webhook payload. How would you make it idempotent and safe?",
+          instruction: usePr
+            ? "Probe concurrency, idempotency, signature verification, and DB locking. Use [TOOL:open_pr_diff]."
+            : "Probe schema safety, retries, idempotency keys, and signing. Use [TOOL:open_api].",
+        },
+        {
+          round: 3,
+          title: "Distributed System Design",
+          speaker: "aditya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Let's design this on the whiteboard. Walk me through the high-level architecture.",
+          instruction: "Probe partitioning, hot keys, retries, and failure modes. Use [TOOL:open_board].",
+        },
+        {
+          round: 4,
+          title: "Scale & Bar Raiser",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: tell me about a tough trade-off between consistency and latency you made.",
+          instruction: "Probe senior engineering judgment and pragmatic trade-offs.",
+        },
+      ],
+    };
+  }
+
+  // 7. Frontend / Mobile / Graphics
+  if (/\b(frontend|mobile|graphics|ui|react)\b/.test(lower)) {
+    return {
+      allowedTools: senior ? ["code", "pr_diff"] : ["code", "pr_diff", "mcq"],
+      rounds: [
+        {
+          round: 1,
+          title: "Intro & Story",
+          speaker: "shubh",
+          color: "#e8f0fe",
+          textColor: "#174ea6",
+          maxSeconds: 480,
+          openingLine:
+            "Hi, welcome! Tell me your story and a UI performance problem you enjoyed solving.",
+          instruction: "Explore craft, state management, and real user impact.",
+        },
+        {
+          round: 2,
+          title: "UI Coding & State",
+          speaker: "priya",
+          color: "#f3e8ff",
+          textColor: "#5b21b6",
+          maxSeconds: 480,
+          openingLine:
+            "Let's write some practical UI logic. Do you prefer Easy, Medium, or Hard?",
+          instruction: "Focus on debouncing, race conditions, caching, or state machines. Use [TOOL:open_code].",
+        },
+        {
+          round: 3,
+          title: "PR Diff & Perf Review",
+          speaker: "aditya",
+          color: "#ecfdf5",
+          textColor: "#065f46",
+          maxSeconds: 480,
+          openingLine:
+            "I've opened a PR diff. Spot the bugs, stale closures, or rendering bottlenecks.",
+          instruction: "Probe accessibility, rendering, and error handling. Use [TOOL:open_pr_diff].",
+        },
+        {
+          round: 4,
+          title: "Craft & Bar Raiser",
+          speaker: "kavya",
+          color: "#fff7ed",
+          textColor: "#9a3412",
+          maxSeconds: 480,
+          openingLine:
+            "Final round: how do you balance animation polish with strict performance budgets?",
+          instruction: "Assess product polish, cross-team collaboration, and pragmatism.",
+        },
+      ],
+    };
+  }
+
+  // 8. Default SWE / Intern
+  return {
+    allowedTools: senior ? ["code", "whiteboard"] : ["code", "whiteboard", "mcq"],
+    rounds: [
+      {
+        round: 1,
+        title: "Intro & Story",
+        speaker: "shubh",
+        color: "#e8f0fe",
+        textColor: "#174ea6",
+        maxSeconds: 480,
+        openingLine:
+          "Hi, welcome! Tell me your story and what made you apply for this role.",
+        instruction: "Ask warmly why they applied and about one project they built.",
+      },
+      {
+        round: 2,
+        title: "Coding & Problem Solving",
+        speaker: "priya",
+        color: "#f3e8ff",
+        textColor: "#5b21b6",
+        maxSeconds: 480,
+        openingLine:
+          "Welcome to coding! Are you comfortable with an Easy, Medium, or Hard problem?",
+        instruction: "Focus on clean decomposition and edge cases. Open code with [TOOL:open_code].",
+      },
+      {
+        round: 3,
+        title: "System Walkthrough",
+        speaker: "aditya",
+        color: "#ecfdf5",
+        textColor: "#065f46",
+        maxSeconds: 480,
+        openingLine:
+          "Let's sketch out the high-level design on the whiteboard.",
+        instruction: "Probe components, data flow, and bottlenecks. Use [TOOL:open_board].",
+      },
+      {
+        round: 4,
+        title: "Collaboration & Bar Raiser",
+        speaker: "kavya",
+        color: "#fff7ed",
+        textColor: "#9a3412",
+        maxSeconds: 480,
+        openingLine:
+          "Final round: tell me about a tough technical trade-off you owned end to end.",
+        instruction: "Assess judgment, clarity, and ownership.",
+      },
+    ],
+  };
+}

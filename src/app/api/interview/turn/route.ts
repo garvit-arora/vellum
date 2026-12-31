@@ -6,7 +6,7 @@ import {
   getLatestCandidateForKit,
 } from "@/lib/candidate-store";
 import { runHybridRagSearch } from "@/lib/hybrid-rag";
-import { EXPANDED_ROLE_KITS, INTERVIEW_ROUNDS } from "@/lib/role-bank";
+import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import { getKitById } from "@/lib/store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
 import {
@@ -14,7 +14,7 @@ import {
   evaluateCandidateGuardrails,
   sanitizeAiOutput,
 } from "@/lib/interview-guardrails";
-import { getRoleSpecialization } from "@/lib/role-difficulty";
+import { getRoleBlueprint, getRoleSpecialization } from "@/lib/role-difficulty";
 
 const TurnSchema = z.object({
   kitId: z.string(),
@@ -49,14 +49,18 @@ export async function POST(req: NextRequest) {
     storedKit ??
     EXPANDED_ROLE_KITS.find((k) => k.id === parsed.data.kitId) ??
     null;
-  const activeRound =
-    INTERVIEW_ROUNDS.find((r) => r.round === (parsed.data.round ?? 1)) ??
-    INTERVIEW_ROUNDS[0];
-  const candidate = await getLatestCandidateForKit(parsed.data.kitId);
   const roleSpec = getRoleSpecialization(
     kit?.role ?? "Software Engineer",
     kit?.category
   );
+  const blueprint = getRoleBlueprint(
+    kit?.role ?? "Software Engineer",
+    kit?.category
+  );
+  const activeRound =
+    blueprint.rounds.find((r) => r.round === (parsed.data.round ?? 1)) ??
+    blueprint.rounds[0];
+  const candidate = await getLatestCandidateForKit(parsed.data.kitId);
 
   // Pre-LLM deterministic guardrails (identity, end_interview, prompt injection, prompt exfil, score manipulation)
   if (!parsed.data.isOpening && parsed.data.candidateMessage?.trim()) {
@@ -222,16 +226,24 @@ export async function POST(req: NextRequest) {
     autoActions.push("open_code");
   }
 
+  const allowedToolTags = blueprint.allowedTools.map((t) =>
+    t === "whiteboard"
+      ? "[TOOL:open_board]"
+      : t === "api_inspector"
+        ? "[TOOL:open_api]"
+        : t === "product_case"
+          ? "[TOOL:open_case]"
+          : `[TOOL:open_${t}]`
+  );
+
   const res = await callAzureOpenAIText({
-    systemPrompt: `${systemPrompt}\n\nTOOL CAPABILITY:
-- To open the code editor: [TOOL:open_code]
-- To generate & display a brand-new coding question (e.g. when candidate asks for a different/another question): [TOOL:new_question]
-- To read/evaluate the candidate's whiteboard automatically: [TOOL:read_board]
-${roleSpec.allowMcqFallback ? "- To open the interactive MCQ questionnaire (only for non-senior roles when candidate is stuck or asks for options): [TOOL:open_mcq]\n" : ""}- Role workbenches you can open directly when relevant: [TOOL:open_sql] (SQL Lab), [TOOL:open_pr_diff] (PR Diff Review), [TOOL:open_incident] (Incident Console), [TOOL:open_prompt_eval] (Prompt & Eval Arena), [TOOL:open_api] (API Inspector), [TOOL:open_case] (Product Case Canvas)
-- To close code/whiteboard back to normal view and give a review (e.g. when candidate finishes or cannot answer): [TOOL:close_drawers]
-- To open the whiteboard: [TOOL:open_board]
+    systemPrompt: `${systemPrompt}\n\nTOOL CAPABILITY (ONLY USE TOOLS ALLOWED FOR THIS ROLE):
+- Allowed tools for ${kit?.role ?? "this role"}: ${allowedToolTags.join(", ")}
+- To generate a new coding question (if code is allowed): [TOOL:new_question]
+- To read the whiteboard (if board is allowed): [TOOL:read_board]
+- To close drawers back to normal view: [TOOL:close_drawers]
 - To move to the next round: [TOOL:next_round]
-Whenever you present or open a coding question, finish by saying naturally: "Need anything clarified or want to check your approach? Just speak, I'm right here." The UI executes all tags automatically.`,
+NEVER suggest or emit a tool that is not in the allowed list above. The UI executes all tags automatically.`,
     userPrompt,
     temperature: 0.45,
   });
@@ -266,12 +278,31 @@ Whenever you present or open a coding question, finish by saying naturally: "Nee
   }
 
   let cleanReply = res.data.trim();
+  const allowedActionSet = new Set<string>([
+    "next_round",
+    "close_drawers",
+    "end_interview",
+    "new_question",
+    "read_board",
+    ...blueprint.allowedTools.map((t) =>
+      t === "whiteboard"
+        ? "open_board"
+        : t === "api_inspector"
+          ? "open_api"
+          : t === "product_case"
+            ? "open_case"
+            : `open_${t}`
+    ),
+  ]);
+  const filteredActions = autoActions.filter((a) => allowedActionSet.has(a));
   const toolMatches = cleanReply.match(/\[TOOL:(open_code|open_board|open_mcq|open_sql|open_pr_diff|open_incident|open_prompt_eval|open_api|open_case|next_round|close_drawers|end_interview|new_question|read_board)\]/gi) ?? [];
   for (const tag of toolMatches) {
     const act = tag.replace(/\[TOOL:|\]/gi, "").toLowerCase();
-    if (act === "open_mcq" && !roleSpec.allowMcqFallback) continue;
-    if (!autoActions.includes(act)) autoActions.push(act);
+    if (!allowedActionSet.has(act)) continue;
+    if (!filteredActions.includes(act)) filteredActions.push(act);
   }
+  autoActions.length = 0;
+  autoActions.push(...filteredActions);
   cleanReply = sanitizeAiOutput(cleanReply, activeRound.title);
 
   // Also infer open_code / open_board if AI's spoken reply asks them to write/paste code or draw
