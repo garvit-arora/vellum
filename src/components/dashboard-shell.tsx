@@ -20,8 +20,9 @@ import {
   Plus,
   Radio,
   Search,
+  Sparkles,
+  LogOut,
   Upload,
-  UserCog,
   X,
 } from "lucide-react";
 import { VellumMark } from "@/components/monochrome-glyphs";
@@ -85,9 +86,9 @@ export function DashboardShell() {
   }, [router]);
   const [runs, setRuns] = useState<TraceRunRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<KitCategory | "All">(
-    "All"
-  );
+  const [categoryFilter, setCategoryFilter] = useState<
+    KitCategory | "All" | "AI" | "Backend"
+  >("All");
   const [commandOpen, setCommandOpen] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -316,8 +317,15 @@ export function DashboardShell() {
 
   const filteredKits = useMemo(() => {
     return kits.filter((kit) => {
+      const hay = `${kit.title} ${kit.role} ${kit.description}`.toLowerCase();
       const matchesCategory =
-        categoryFilter === "All" || kit.category === categoryFilter;
+        categoryFilter === "All"
+          ? true
+          : categoryFilter === "AI"
+            ? /\b(ai|ml|llm|rag|inference|data|search|voice|eval)\b/.test(hay)
+            : categoryFilter === "Backend"
+              ? /\b(backend|platform|infra|sre|security|database|api|edge|build|resilience|cloud)\b/.test(hay)
+              : kit.category === categoryFilter;
       const q = searchQuery.trim().toLowerCase();
       const matchesQuery =
         !q ||
@@ -480,21 +488,35 @@ export function DashboardShell() {
 
             <button
               type="button"
-              onClick={() => setCategoryFilter("Hybrid")}
+              onClick={() => setCategoryFilter("AI")}
               className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
-                categoryFilter === "Hybrid"
+                categoryFilter === "AI"
+                  ? "bg-[#F3F4F6] text-[#111827]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>AI &amp; ML Roles</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("Backend")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "Backend"
                   ? "bg-[#F3F4F6] text-[#111827]"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
               <Layers className="h-4 w-4" />
-              <span>Hybrid Loops</span>
+              <span>Backend &amp; Infra</span>
             </button>
 
             <Link
               href="/signals"
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#111827] bg-[#F9FAFB]/60 transition-colors hover:bg-[#F3F4F6]"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
             >
               <Radio className="h-4 w-4" />
               <span>Signal Radar</span>
@@ -505,19 +527,13 @@ export function DashboardShell() {
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
             >
               <Activity className="h-4 w-4" />
-              <span>Traces & Evals</span>
-            </Link>
-
-            <Link
-              href="/onboarding"
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
-            >
-              <UserCog className="h-4 w-4" />
-              <span>Recruiter Setup</span>
+              <span>Traces &amp; Evals</span>
             </Link>
 
             <Link
               href="/policy"
+              target="_blank"
+              rel="noopener noreferrer"
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
             >
               <BookOpen className="h-4 w-4" />
@@ -538,6 +554,25 @@ export function DashboardShell() {
           >
             <Plus className="h-4 w-4" />
             <span>New Interview Kit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                window.localStorage.removeItem("vellum_recruiter_onboarded");
+                window.localStorage.removeItem("vellum_recruiter_email");
+                window.localStorage.removeItem("vellum_recruiter_name");
+                window.localStorage.removeItem("vellum_recruiter_draft");
+              } catch {
+                // Ignore storage errors
+              }
+              router.replace("/?login=1");
+            }}
+            className="flex w-full items-center justify-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
           </button>
 
           <div className="flex items-center gap-2.5 border-t border-[#F3F4F6] px-1 pt-3">
