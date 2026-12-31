@@ -11,6 +11,7 @@ import {
   Check,
   Code2,
   Copy,
+  FileText,
   GitBranch,
   Layers,
   LayoutGrid,
@@ -526,6 +527,14 @@ export function DashboardShell() {
               <Layers className="h-4 w-4" />
               <span>Backend &amp; Infra</span>
             </button>
+
+            <Link
+              href="/forms"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <FileText className="h-4 w-4" />
+              <span>Job Forms</span>
+            </Link>
 
             <Link
               href="/workflows"
