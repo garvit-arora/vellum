@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Building2, LogOut, Mail, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, Building2, Globe, Linkedin, LogOut, Mail, ShieldCheck, User } from "lucide-react";
 
 export default function RecruiterProfilePage() {
   const router = useRouter();
@@ -11,6 +11,8 @@ export default function RecruiterProfilePage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
+  const [website, setWebsite] = useState("");
+  const [linkedin, setLinkedin] = useState("");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -24,6 +26,10 @@ export default function RecruiterProfilePage() {
       const savedName = window.localStorage.getItem("vellum_recruiter_name") || "";
       const savedCompany =
         window.localStorage.getItem("vellum_recruiter_company") || "";
+      const savedWebsite =
+        window.localStorage.getItem("vellum_recruiter_website") || "";
+      const savedLinkedin =
+        window.localStorage.getItem("vellum_recruiter_linkedin") || "";
       const domain = savedEmail.split("@")[1]?.split(".")[0] || "";
       const fallbackCompany = domain
         ? domain.charAt(0).toUpperCase() + domain.slice(1)
@@ -32,6 +38,8 @@ export default function RecruiterProfilePage() {
       setEmail(savedEmail);
       setName(savedName.trim() || savedEmail.split("@")[0] || "Recruiter");
       setCompany(savedCompany.trim() || fallbackCompany);
+      setWebsite(savedWebsite.trim());
+      setLinkedin(savedLinkedin.trim());
       setLoaded(true);
     } catch {
       router.replace("/?login=1");
@@ -44,6 +52,8 @@ export default function RecruiterProfilePage() {
       window.localStorage.removeItem("vellum_recruiter_email");
       window.localStorage.removeItem("vellum_recruiter_name");
       window.localStorage.removeItem("vellum_recruiter_company");
+      window.localStorage.removeItem("vellum_recruiter_website");
+      window.localStorage.removeItem("vellum_recruiter_linkedin");
       window.localStorage.removeItem("vellum_recruiter_draft");
     } catch {
       // Ignore storage errors
@@ -127,6 +137,42 @@ export default function RecruiterProfilePage() {
               </p>
             </div>
           </div>
+          {website && (
+            <div className="flex items-center gap-3.5 px-5 py-4">
+              <Globe className="h-4 w-4 shrink-0 text-[#6B7280]" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                  Company Website
+                </p>
+                <a
+                  href={website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block truncate text-sm font-medium text-[#111827] underline underline-offset-4"
+                >
+                  {website.replace(/^https?:\/\//i, "")}
+                </a>
+              </div>
+            </div>
+          )}
+          {linkedin && (
+            <div className="flex items-center gap-3.5 px-5 py-4">
+              <Linkedin className="h-4 w-4 shrink-0 text-[#6B7280]" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                  LinkedIn
+                </p>
+                <a
+                  href={linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block truncate text-sm font-medium text-[#111827] underline underline-offset-4"
+                >
+                  {linkedin.replace(/^https?:\/\/(www\.)?/i, "")}
+                </a>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-3.5 px-5 py-4">
             <ShieldCheck className="h-4 w-4 shrink-0 text-[#6B7280]" />
             <div className="min-w-0">

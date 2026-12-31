@@ -13,6 +13,9 @@ interface RecruiterAuthRecord {
   passwordHash: string;
   salt: string;
   name?: string;
+  company?: string;
+  companyWebsite?: string;
+  linkedin?: string;
   onboarded: boolean;
   createdAt: string;
   lastLoginAt?: string;
@@ -88,6 +91,9 @@ const AuthSchema = z.discriminatedUnion("action", [
     action: z.literal("mark_onboarded"),
     email: z.string().email().max(160),
     name: z.string().max(120).optional(),
+    company: z.string().max(140).optional(),
+    companyWebsite: z.string().max(240).optional(),
+    linkedin: z.string().max(240).optional(),
   }),
 ]);
 
@@ -158,6 +164,9 @@ export async function POST(req: NextRequest) {
       ok: true,
       email: existing.email,
       name: existing.name ?? null,
+      company: existing.company ?? null,
+      companyWebsite: existing.companyWebsite ?? null,
+      linkedin: existing.linkedin ?? null,
       onboarded: existing.onboarded,
       storage,
     });
@@ -169,6 +178,9 @@ export async function POST(req: NextRequest) {
       ...existing,
       onboarded: true,
       name: parsed.data.name || existing.name,
+      company: parsed.data.company || existing.company,
+      companyWebsite: parsed.data.companyWebsite || existing.companyWebsite,
+      linkedin: parsed.data.linkedin || existing.linkedin,
       lastLoginAt: new Date().toISOString(),
     });
   }

@@ -58,6 +58,9 @@ export default function LandingPage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [companyNameInput, setCompanyNameInput] = useState("");
+  const [companyWebsite, setCompanyWebsite] = useState("");
+  const [recruiterLinkedin, setRecruiterLinkedin] = useState("");
   const [hiringFocus, setHiringFocus] = useState("Engineering roles");
   const [fairnessAccepted, setFairnessAccepted] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -92,12 +95,18 @@ export default function LandingPage() {
           workEmail?: string;
           firstName?: string;
           lastName?: string;
+          companyNameInput?: string;
+          companyWebsite?: string;
+          recruiterLinkedin?: string;
           hiringFocus?: string;
           fairnessAccepted?: boolean;
         };
         if (draft.workEmail) setWorkEmail(draft.workEmail);
         if (draft.firstName) setFirstName(draft.firstName);
         if (draft.lastName) setLastName(draft.lastName);
+        if (draft.companyNameInput) setCompanyNameInput(draft.companyNameInput);
+        if (draft.companyWebsite) setCompanyWebsite(draft.companyWebsite);
+        if (draft.recruiterLinkedin) setRecruiterLinkedin(draft.recruiterLinkedin);
         if (draft.hiringFocus) setHiringFocus(draft.hiringFocus);
         if (typeof draft.fairnessAccepted === "boolean") {
           setFairnessAccepted(draft.fairnessAccepted);
@@ -127,6 +136,9 @@ export default function LandingPage() {
           workEmail,
           firstName,
           lastName,
+          companyNameInput,
+          companyWebsite,
+          recruiterLinkedin,
           hiringFocus,
           fairnessAccepted,
         })
@@ -134,7 +146,18 @@ export default function LandingPage() {
     } catch {
       // Ignore storage errors
     }
-  }, [stage, workEmail, firstName, lastName, hiringFocus, fairnessAccepted, alreadyOnboarded]);
+  }, [
+    stage,
+    workEmail,
+    firstName,
+    lastName,
+    companyNameInput,
+    companyWebsite,
+    recruiterLinkedin,
+    hiringFocus,
+    fairnessAccepted,
+    alreadyOnboarded,
+  ]);
 
   const handleEnterApp = () => {
     if (alreadyOnboarded) {
@@ -281,6 +304,15 @@ export default function LandingPage() {
           window.localStorage.setItem("vellum_recruiter_onboarded", "1");
           window.localStorage.setItem("vellum_recruiter_email", cleanedEmail);
           if (data.name) window.localStorage.setItem("vellum_recruiter_name", data.name);
+          if (data.company) {
+            window.localStorage.setItem("vellum_recruiter_company", data.company);
+          }
+          if (data.companyWebsite) {
+            window.localStorage.setItem("vellum_recruiter_website", data.companyWebsite);
+          }
+          if (data.linkedin) {
+            window.localStorage.setItem("vellum_recruiter_linkedin", data.linkedin);
+          }
           window.localStorage.removeItem("vellum_recruiter_draft");
         } catch {
           // Ignore storage errors
@@ -301,20 +333,31 @@ export default function LandingPage() {
   const handleOnboardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+    const realCompany = companyNameInput.trim();
     if (!fullName) {
       setOnboardError("Please enter your name.");
+      return;
+    }
+    if (!realCompany) {
+      setOnboardError("Please enter your company name.");
       return;
     }
     setSaving(true);
     setOnboardError(null);
     try {
-      const domain = workEmail.split("@")[1]?.split(".")[0] || "Workspace";
-      const companyName = domain.charAt(0).toUpperCase() + domain.slice(1);
+      const normalizedWebsite = companyWebsite.trim()
+        ? /^https?:\/\//i.test(companyWebsite.trim())
+          ? companyWebsite.trim()
+          : `https://${companyWebsite.trim()}`
+        : "";
+      const normalizedLinkedin = recruiterLinkedin.trim()
+        ? `https://linkedin.com/in/${recruiterLinkedin.trim()}`
+        : "";
       const res = await fetch("/api/recruiter/onboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          companyName,
+          companyName: realCompany,
           recruiterName: fullName,
           recruiterEmail: workEmail.trim().toLowerCase(),
           recruiterRole: hiringFocus,
@@ -337,12 +380,21 @@ export default function LandingPage() {
             action: "mark_onboarded",
             email: cleanEmail,
             name: fullName,
+            company: realCompany,
+            companyWebsite: normalizedWebsite || undefined,
+            linkedin: normalizedLinkedin || undefined,
           }),
         });
         window.localStorage.setItem("vellum_recruiter_onboarded", "1");
         window.localStorage.setItem("vellum_recruiter_email", cleanEmail);
         window.localStorage.setItem("vellum_recruiter_name", fullName);
-        window.localStorage.setItem("vellum_recruiter_company", companyName);
+        window.localStorage.setItem("vellum_recruiter_company", realCompany);
+        if (normalizedWebsite) {
+          window.localStorage.setItem("vellum_recruiter_website", normalizedWebsite);
+        }
+        if (normalizedLinkedin) {
+          window.localStorage.setItem("vellum_recruiter_linkedin", normalizedLinkedin);
+        }
         window.localStorage.removeItem("vellum_recruiter_draft");
       } catch {
         // Ignore storage errors
@@ -675,6 +727,59 @@ export default function LandingPage() {
                           onChange={(e) => setLastName(e.target.value)}
                           placeholder="e.g. Bradford"
                           className="mt-2 w-full border-0 border-b border-[#D1D5DB] bg-transparent pb-2 text-sm text-[#191919] placeholder-[#9CA3AF] focus:border-[#191919] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-medium text-[#191919]">
+                          Company name *
+                        </label>
+                        <input
+                          required
+                          value={companyNameInput}
+                          onChange={(e) => setCompanyNameInput(e.target.value)}
+                          placeholder="e.g. Acme Labs"
+                          className="mt-2 w-full border-0 border-b border-[#D1D5DB] bg-transparent pb-2 text-sm text-[#191919] placeholder-[#9CA3AF] focus:border-[#191919] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#191919]">
+                          Company website
+                        </label>
+                        <input
+                          value={companyWebsite}
+                          onChange={(e) => setCompanyWebsite(e.target.value)}
+                          placeholder="e.g. acme.com"
+                          className="mt-2 w-full border-0 border-b border-[#D1D5DB] bg-transparent pb-2 text-sm text-[#191919] placeholder-[#9CA3AF] focus:border-[#191919] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-6">
+                      <label className="block text-xs font-medium text-[#191919]">
+                        LinkedIn
+                      </label>
+                      <div className="mt-2 flex items-center border-b border-[#D1D5DB] pb-2 focus-within:border-[#191919]">
+                        <span className="shrink-0 select-none text-xs text-[#9CA3AF]">
+                          linkedin.com/in/
+                        </span>
+                        <input
+                          value={recruiterLinkedin}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const match = raw.match(/linkedin\.com\/in\/([^/?#]+)/i);
+                            const cleaned = match
+                              ? match[1]
+                              : raw
+                                  .replace(/^https?:\/\/(www\.)?/i, "")
+                                  .replace(/^linkedin\.com\/in\//i, "")
+                                  .replace(/^\/+/, "");
+                            setRecruiterLinkedin(cleaned);
+                          }}
+                          placeholder="your-profile"
+                          className="min-w-0 flex-1 bg-transparent pl-1 text-sm text-[#191919] placeholder-[#9CA3AF] focus:outline-none"
                         />
                       </div>
                     </div>
