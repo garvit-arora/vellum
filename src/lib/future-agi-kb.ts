@@ -3,7 +3,7 @@ import path from "node:path";
 import { createTraceContext, forwardTraceToFutureAGI } from "./trace-ai";
 
 const KB_BASE_URL = "https://api.futureagi.com/model-hub/knowledge-base/";
-const KB_FILES_URL = "https://api.futureagi.com/model-hub/knowledge-base/files/";
+const KB_LIST_URL = "https://api.futureagi.com/model-hub/knowledge-base/list/";
 const KB_CACHE_PATH = path.join(process.cwd(), ".data", "future-agi-kb.json");
 
 function getEnvLocal(name: string): string {
@@ -54,6 +54,38 @@ async function ensureKbId(
   const cached = readCachedKbId();
   if (cached) return cached;
 
+  // Always check existing KBs on Future AGI first (crucial on Render where .data/ isn't persisted)
+  try {
+    const listRes = await fetch(
+      `${KB_LIST_URL}?search=${encodeURIComponent(kbName)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Api-Key": apiKey,
+          "X-Secret-Key": secretKey,
+        },
+      }
+    );
+    if (listRes.ok) {
+      const listData = await listRes.json().catch(() => ({}));
+      const rows = listData?.result?.table_data;
+      if (Array.isArray(rows) && rows.length > 0) {
+        const exact =
+          rows.find(
+            (r: { name?: string }) =>
+              (r.name ?? "").toLowerCase() === kbName.toLowerCase()
+          ) ?? rows[0];
+        if (exact?.id) {
+          writeCachedKbId(String(exact.id), String(exact.name || kbName));
+          return String(exact.id);
+        }
+      }
+    }
+  } catch {
+    // Fall through to creation
+  }
+
   const res = await fetch(KB_BASE_URL, {
     method: "POST",
     headers: {
@@ -89,9 +121,11 @@ export interface FutureAgiKbUploadResult {
 
 /**
  * Uploads a sanitized candidate resume to the Future AGI Knowledge Base
- * using the live-verified 2-step REST API:
- *   1. Ensure KB exists via POST /model-hub/knowledge-base/ -> kb_id
- *   2. Upload file via POST /model-hub/knowledge-base/files/ (kb_id + file)
+ * matching the official futureagi Python SDK (fi/kb/client.py):
+ *   1. Resolve existing KB via GET /model-hub/knowledge-base/list/?search=<name>
+ *      (or create via POST /model-hub/knowledge-base/ if missing)
+ *   2. Upload/append file via PATCH /model-hub/knowledge-base/
+ *      with multipart fields: kb_id, name, file
  */
 export async function uploadResumeToFutureAgiKB({
   candidateId,
@@ -142,15 +176,17 @@ export async function uploadResumeToFutureAgiKB({
 
     const form = new FormData();
     form.append("kb_id", kbId);
+    form.append("name", kbName);
     form.append(
       "file",
       new Blob([fileContent], { type: "text/plain" }),
       fileName
     );
 
-    const res = await fetch(KB_FILES_URL, {
-      method: "POST",
+    const res = await fetch(KB_BASE_URL, {
+      method: "PATCH",
       headers: {
+        Accept: "application/json",
         "X-Api-Key": apiKey,
         "X-Secret-Key": secretKey,
       },
@@ -168,6 +204,28 @@ export async function uploadResumeToFutureAgiKB({
       };
     }
 
+    const payload = await res.json().catch(() => ({}));
+    if (
+      payload?.status === false ||
+      (Array.isArray(payload?.result?.not_uploaded) &&
+        payload.result.not_uploaded.length > 0)
+    ) {
+      return {
+        ok: false,
+        kbId,
+        kbName,
+        status: res.status,
+        error:
+          payload?.result?.last_error ||
+          payload?.detail ||
+          "Future AGI rejected the uploaded file.",
+      };
+    }
+
+    const uploadedFileIds: string[] = Array.isArray(payload?.result?.files)
+      ? payload.result.files
+      : [];
+
     const trace = createTraceContext();
     trace.recordStaticSpan("resume.kb_upload", "chain", "ok", {
       kb_id: kbId,
@@ -175,6 +233,7 @@ export async function uploadResumeToFutureAgiKB({
       candidate_id: candidateId,
       kit_id: kitId,
       file_name: fileName,
+      file_count: uploadedFileIds.length,
       chars: sanitizedText.length,
     });
     void forwardTraceToFutureAGI(trace.traceId, trace.spans);
