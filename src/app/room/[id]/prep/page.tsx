@@ -433,9 +433,12 @@ export default function CandidateOnboardingPage({
                 </p>
               </div>
 
-              <label className="mt-7 flex flex-col items-center justify-center rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-6 py-8 text-center transition-colors hover:border-[#2383E2]">
+              <label className="mt-7 flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-6 py-8 text-center transition-colors hover:border-[#2383E2]">
                 <FileUp className="h-6 w-6 text-[#6B7280]" />
-                <p className="mt-2 text-sm font-medium text-[#191919]">
+                <p
+                  title={resumeFileName || undefined}
+                  className="mt-2 w-full max-w-full truncate whitespace-nowrap text-sm font-medium text-[#191919]"
+                >
                   {resumeFileName || "Upload PDF, TXT, or MD resume"}
                 </p>
                 <p className="mt-0.5 text-xs text-[#9CA3AF]">

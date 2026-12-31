@@ -988,13 +988,16 @@ export function DashboardShell() {
                   </>
                 ) : (
                   <>
-                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-4 py-6 text-center transition-colors hover:border-[#111827]">
+                    <label className="flex w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-4 py-6 text-center transition-colors hover:border-[#111827]">
                       {bulkParsing ? (
                         <Loader2 className="h-5 w-5 animate-spin text-[#111827]" />
                       ) : (
                         <Upload className="h-5 w-5 text-[#6B7280]" />
                       )}
-                      <p className="mt-2 text-xs font-medium text-[#111827]">
+                      <p
+                        title={bulkFileName || undefined}
+                        className="mt-2 w-full max-w-full truncate whitespace-nowrap text-xs font-medium text-[#111827]"
+                      >
                         {bulkFileName || "Upload Excel (.xlsx/.xls), CSV, or PDF"}
                       </p>
                       <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
