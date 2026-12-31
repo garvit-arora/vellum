@@ -738,23 +738,31 @@ export function DashboardShell() {
             </motion.section>
           )}
 
-          {/* Filter Pills (matching Aced screenshot) */}
+          {/* Filter Pills */}
           <div className="mt-7 flex flex-wrap items-center gap-2">
-            {(["All", "DSA", "System Design", "Hybrid"] as const).map((cat) => {
-              const active = categoryFilter === cat;
+            {(
+              [
+                { id: "All", label: "All" },
+                { id: "DSA", label: "DSA" },
+                { id: "System Design", label: "System Design" },
+                { id: "AI", label: "AI & ML" },
+                { id: "Backend", label: "Backend & Infra" },
+              ] as const
+            ).map((cat) => {
+              const active = categoryFilter === cat.id;
               return (
                 <button
-                  key={cat}
+                  key={cat.id}
                   type="button"
-                  onClick={() => setCategoryFilter(cat)}
+                  onClick={() => setCategoryFilter(cat.id)}
                   className={cn(
                     "rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all",
                     active
                       ? "border-[#111827] bg-[#111827] text-white"
-                      : "border-[#E5E7EB] bg-white text-[#374151] hover:border-[#C4B5FD] hover:bg-[#FAF5FF]"
+                      : "border-[#E5E7EB] bg-white text-[#374151] hover:border-[#111827] hover:bg-[#F9FAFB]"
                   )}
                 >
-                  {cat}
+                  {cat.label}
                 </button>
               );
             })}
@@ -763,8 +771,20 @@ export function DashboardShell() {
           {/* Clean Light Kit Cards Grid */}
           <div className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredKits.map((kit, idx) => {
-              const badge = categoryBadgeStyle(kit.category);
-              const Icon = badge.icon;
+              const bgPalette = [
+                "f4f4f5",
+                "f1f5f9",
+                "f5f5f4",
+                "fef3c7",
+                "e0f2fe",
+                "ecfdf5",
+                "fee2e2",
+                "e5e7eb",
+              ];
+              const avatarBg = bgPalette[idx % bgPalette.length];
+              const avatarUrl = `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(
+                kit.id
+              )}&backgroundColor=${avatarBg}`;
               return (
                 <motion.article
                   key={kit.id}
@@ -775,21 +795,19 @@ export function DashboardShell() {
                     delay: Math.min(idx * 0.04, 0.24),
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C4B5FD] hover:shadow-[0_12px_30px_-12px_rgba(109,40,217,0.16)]"
+                  className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#111827] hover:shadow-[0_12px_30px_-12px_rgba(17,24,39,0.12)]"
                 >
                   <div>
-                    {/* Pastel Icon + Title (clean card — no Ready to verify / Report / Failure modes clutter) */}
+                    {/* Unique per-role avatar + Role title */}
                     <div className="flex items-start gap-3.5">
-                      <span
-                        className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border",
-                          badge.bg,
-                          badge.text,
-                          badge.border
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </span>
+                      <img
+                        src={avatarUrl}
+                        alt={kit.role}
+                        width={42}
+                        height={42}
+                        loading="lazy"
+                        className="h-10.5 w-10.5 shrink-0 rounded-xl border border-[#E5E7EB] object-cover"
+                      />
                       <div className="min-w-0">
                         <h3 className="text-[16px] font-semibold leading-snug text-[#111827]">
                           {kit.role}
