@@ -36,6 +36,7 @@ import {
   BLUR_FADE_VARIANTS,
 } from "@/components/motion-primitives";
 import { EXPANDED_ROLE_KITS, INTERVIEW_ROUNDS } from "@/lib/role-bank";
+import { detectEndInterviewIntent } from "@/lib/interview-guardrails";
 import {
   PHASE1_SHELL_KITS,
   type AgentStatus,
@@ -870,13 +871,8 @@ export default function LiveRoomPage({
 
     let nextHistory = transcriptRef.current;
     if (candidateMessage?.trim()) {
-      const lower = candidateMessage.toLowerCase();
-      // Immediately end interview if the candidate asks to end/stop/wrap up
-      if (
-        /\b(end|stop|finish|quit|close|wrap up)\s+(the\s+)?(interview|call|session|meeting)\b|\bend interview\b/.test(
-          lower
-        )
-      ) {
+      // Immediately end interview if the candidate asks to end/stop/quit/wrap up
+      if (detectEndInterviewIntent(candidateMessage)) {
         void finishInterview(false);
         return;
       }
@@ -920,9 +916,12 @@ export default function LiveRoomPage({
         return;
       }
 
+      const endingNow =
+        Array.isArray(data.actions) && data.actions.includes("end_interview");
       const advancedRound = Array.isArray(data.actions)
         ? executeToolActions(data.actions, candidateMessage)
         : false;
+      if (endingNow) return;
       const activeSpeaker = advancedRound
         ? (INTERVIEW_ROUNDS[roundIdxRef.current]?.speaker ?? roundMeta.speaker)
         : roundMeta.speaker;
