@@ -13,6 +13,7 @@ import {
   Copy,
   FileText,
   GitBranch,
+  GraduationCap,
   Layers,
   LayoutGrid,
   Loader2,
@@ -101,7 +102,7 @@ export function DashboardShell() {
   const [runs, setRuns] = useState<TraceRunRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<
-    KitCategory | "All" | "AI" | "Backend"
+    KitCategory | "All" | "AI" | "Backend" | "Internships"
   >("All");
   const [commandOpen, setCommandOpen] = useState(false);
 
@@ -339,7 +340,9 @@ export function DashboardShell() {
             ? /\b(ai|ml|llm|rag|inference|data|search|voice|eval)\b/.test(hay)
             : categoryFilter === "Backend"
               ? /\b(backend|platform|infra|sre|security|database|api|edge|build|resilience|cloud)\b/.test(hay)
-              : kit.category === categoryFilter;
+              : categoryFilter === "Internships"
+                ? /\bintern\b/.test(hay)
+                : kit.category === categoryFilter;
       const q = searchQuery.trim().toLowerCase();
       const matchesQuery =
         !q ||
@@ -529,6 +532,20 @@ export function DashboardShell() {
             >
               <Layers className="h-4 w-4" />
               <span>Backend &amp; Infra</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("Internships")}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium transition-colors",
+                categoryFilter === "Internships"
+                  ? "bg-[#F3F4F6] text-[#111827]"
+                  : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <GraduationCap className="h-4 w-4" />
+              <span>Internships</span>
             </button>
 
             <Link

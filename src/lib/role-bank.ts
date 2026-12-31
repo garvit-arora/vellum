@@ -43,6 +43,17 @@ const ROLE_SEEDS: Array<[string, string, string, KitCategory, string]> = [
   ["kit-chaos-injector", "Automated Fault Mesh", "Resilience Engineer", "System Design", "Design scoped latency/error injection with automated SLO abort triggers and blast-radius caps."],
   ["kit-eval-harness", "Continuous LLM Eval Harness", "AI Quality Engineer", "Hybrid", "Pair deterministic assertion gates with pairwise LLM-judge calibration and regression alerts."],
   ["kit-secret-rotation", "Zero-Downtime Key Rotator", "Cloud Security Engineer", "System Design", "Architect dual-key envelope encryption rollover across stateless microservices without dropped requests."],
+  // Internship tracks (10 curated intern interview kits)
+  ["kit-intern-swe", "Rate-Limited Cache Simulator", "Software Engineering Intern", "DSA", "Combine hash maps with bounded LRU eviction and per-user request throttling in clean, testable code."],
+  ["kit-intern-frontend", "Debounced Search & Infinite List", "Frontend Engineering Intern", "Hybrid", "Build accessible type-ahead search with stale-request cancellation, keyboard nav, and smooth virtualization."],
+  ["kit-intern-backend", "Idempotent Order Queue API", "Backend Engineering Intern", "System Design", "Design a clean REST order service handling duplicate retries, status polling, and dead-letter recovery."],
+  ["kit-intern-ai-ml", "Mini RAG Evaluation Pipeline", "AI / ML Intern", "Hybrid", "Combine chunk retrieval scoring with simple hallucination checks and grounded answer comparison metrics."],
+  ["kit-intern-data", "Streaming Session Funnel Metrics", "Data Science Intern", "DSA", "Compute rolling conversion funnels and anomaly flags over messy timestamped event logs using Python/Pandas."],
+  ["kit-intern-fullstack", "Live Poll & Leaderboard App", "Full-Stack Intern", "Hybrid", "Model real-time vote deduplication, optimistic UI updates, and consistent pagination under concurrent bursts."],
+  ["kit-intern-mobile", "Offline Drafts & Retry Sync", "Mobile Engineering Intern", "Hybrid", "Design local persistence for form drafts that auto-syncs cleanly when connectivity flips online."],
+  ["kit-intern-devops", "CI Test Flake Triage Service", "Cloud & DevOps Intern", "System Design", "Build a lightweight build-log collector that detects flaky tests, caches artifacts, and notifies owners."],
+  ["kit-intern-security", "Input Sanitizer & Token Guard", "Security Engineering Intern", "DSA", "Implement safe token expiry checks, rate-limited login lockouts, and basic injection pattern scanning."],
+  ["kit-intern-product", "Feature Flag Rollout Simulator", "Product Engineering Intern", "Hybrid", "Combine deterministic user bucketing with instant kill-switches and clean A/B experiment tracking."],
 ];
 
 export const EXPANDED_ROLE_KITS: InterviewKit[] = ROLE_SEEDS.map(
