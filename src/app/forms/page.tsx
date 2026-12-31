@@ -5,44 +5,308 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowLeft,
+  Activity,
+  AlignLeft,
+  ArrowRight,
+  BookOpen,
+  Calendar,
   Check,
+  CheckCircle2,
+  CheckSquare,
   ChevronDown,
+  CircleDot,
+  Code2,
   Copy,
   ExternalLink,
   FileText,
+  GitBranch,
+  GripVertical,
+  Hash,
+  Heading1,
+  Heading2,
+  History,
+  Layers,
+  LayoutGrid,
+  Link2,
   Loader2,
+  Mail,
+  Minus,
   Plus,
+  Radio,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+  Trash2,
+  Type,
+  Workflow,
+  X,
 } from "lucide-react";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
-import type { JobFormRecord } from "@/lib/form-store";
+import {
+  defaultFormBlocks,
+  type FormBlock,
+  type FormBlockType,
+  type JobFormRecord,
+} from "@/lib/form-store";
 import { cn } from "@/lib/utils";
 
-export default function JobFormsBuilderPage() {
+interface CatalogItem {
+  type: FormBlockType;
+  label: string;
+  group: "Questions" | "Layout blocks";
+  description: string;
+  defaultLabel: string;
+  defaultPlaceholder?: string;
+  defaultOptions?: string[];
+  icon: typeof Type;
+}
+
+const BLOCK_CATALOG: CatalogItem[] = [
+  {
+    type: "short_text",
+    label: "Short answer",
+    group: "Questions",
+    description: "Collect a brief single-line answer like a name or role.",
+    defaultLabel: "Short question",
+    defaultPlaceholder: "Type your answer...",
+    icon: Type,
+  },
+  {
+    type: "long_text",
+    label: "Long answer",
+    group: "Questions",
+    description: "Use this for long form answers without character limits.",
+    defaultLabel: "Tell us a bit more about yourself",
+    defaultPlaceholder: "Write your response...",
+    icon: AlignLeft,
+  },
+  {
+    type: "multiple_choice",
+    label: "Multiple choice",
+    group: "Questions",
+    description: "Let candidates choose one option from a list.",
+    defaultLabel: "Which area excites you most?",
+    defaultOptions: ["Backend & Systems", "Frontend & UI", "AI & Data"],
+    icon: CircleDot,
+  },
+  {
+    type: "checkboxes",
+    label: "Checkboxes",
+    group: "Questions",
+    description: "Use this to insert a question where candidates can select multiple answers.",
+    defaultLabel: "Which technologies have you shipped in production?",
+    defaultOptions: ["TypeScript / Node.js", "Python / FastAPI", "Kubernetes / Go"],
+    icon: CheckSquare,
+  },
+  {
+    type: "dropdown",
+    label: "Dropdown",
+    group: "Questions",
+    description: "A compact menu to pick one option from many.",
+    defaultLabel: "Years of experience",
+    defaultOptions: ["0–1 years", "1–3 years", "3–5 years", "5+ years"],
+    icon: ChevronDown,
+  },
+  {
+    type: "number",
+    label: "Number",
+    group: "Questions",
+    description: "Accept numeric answers like years of experience.",
+    defaultLabel: "Years of relevant experience",
+    defaultPlaceholder: "e.g. 4",
+    icon: Hash,
+  },
+  {
+    type: "email",
+    label: "Email",
+    group: "Questions",
+    description: "Collect a validated email address to send the Round 1 invite.",
+    defaultLabel: "Email",
+    defaultPlaceholder: "you@example.com",
+    icon: Mail,
+  },
+  {
+    type: "link",
+    label: "Link",
+    group: "Questions",
+    description: "Collect formatted links like LinkedIn, GitHub, or portfolio URLs.",
+    defaultLabel: "Add your portfolio or GitHub link",
+    defaultPlaceholder: "https://github.com/username",
+    icon: Link2,
+  },
+  {
+    type: "date",
+    label: "Date",
+    group: "Questions",
+    description: "Let candidates choose a preferred interview date using a calendar.",
+    defaultLabel: "Preferred interview date",
+    icon: Calendar,
+  },
+  {
+    type: "rating",
+    label: "Rating",
+    group: "Questions",
+    description: "A visual 5-star self-rating or confidence scale.",
+    defaultLabel: "How comfortable are you with system design?",
+    icon: Star,
+  },
+  {
+    type: "heading1",
+    label: "Heading 1",
+    group: "Layout blocks",
+    description: "Large section title inside the form.",
+    defaultLabel: "About your experience",
+    icon: Heading1,
+  },
+  {
+    type: "heading2",
+    label: "Heading 2",
+    group: "Layout blocks",
+    description: "Sub-section heading for grouping questions.",
+    defaultLabel: "Technical background",
+    icon: Heading2,
+  },
+  {
+    type: "text",
+    label: "Text",
+    group: "Layout blocks",
+    description: "Add helpful instructions or context between questions.",
+    defaultLabel: "Answer honestly — we review every submission carefully.",
+    icon: AlignLeft,
+  },
+  {
+    type: "divider",
+    label: "Divider",
+    group: "Layout blocks",
+    description: "Insert a subtle horizontal hairline between sections.",
+    defaultLabel: "",
+    icon: Minus,
+  },
+];
+
+function BlockPreviewExample({ item }: { item: CatalogItem }) {
+  return (
+    <div className="space-y-3">
+      <p className="text-[15px] font-semibold text-[#111827]">
+        {item.defaultLabel || "Section divider"}
+      </p>
+      {item.type === "short_text" && (
+        <div className="h-10 w-full max-w-sm rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm leading-10 text-[#9CA3AF]">
+          {item.defaultPlaceholder}
+        </div>
+      )}
+      {item.type === "long_text" && (
+        <div className="h-24 w-full max-w-sm rounded-lg border border-[#D1D5DB] bg-white p-3 text-sm text-[#9CA3AF]">
+          {item.defaultPlaceholder}
+        </div>
+      )}
+      {item.type === "multiple_choice" && (
+        <div className="space-y-2">
+          {(item.defaultOptions ?? []).map((opt) => (
+            <div key={opt} className="flex items-center gap-2.5 text-sm text-[#374151]">
+              <span className="h-4 w-4 rounded-full border border-[#D1D5DB]" />
+              <span>{opt}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {item.type === "checkboxes" && (
+        <div className="space-y-2">
+          {(item.defaultOptions ?? []).map((opt) => (
+            <div key={opt} className="flex items-center gap-2.5 text-sm text-[#374151]">
+              <span className="h-4 w-4 rounded border border-[#D1D5DB]" />
+              <span>{opt}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {item.type === "dropdown" && (
+        <div className="flex h-10 w-full max-w-xs items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm text-[#6B7280]">
+          <span>Select an option</span>
+          <ChevronDown className="h-4 w-4" />
+        </div>
+      )}
+      {item.type === "number" && (
+        <div className="h-10 w-36 rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm leading-10 text-[#9CA3AF]">
+          {item.defaultPlaceholder}
+        </div>
+      )}
+      {item.type === "email" && (
+        <div className="flex h-10 w-full max-w-xs items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm text-[#9CA3AF]">
+          <span>{item.defaultPlaceholder}</span>
+          <span>@</span>
+        </div>
+      )}
+      {item.type === "link" && (
+        <div className="h-10 w-full max-w-xs rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm leading-10 text-[#111827]">
+          https://vellum.app
+        </div>
+      )}
+      {item.type === "date" && (
+        <div className="flex h-10 w-full max-w-xs items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm text-[#6B7280]">
+          <span>Pick a date</span>
+          <Calendar className="h-4 w-4" />
+        </div>
+      )}
+      {item.type === "rating" && (
+        <div className="flex items-center gap-1.5">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Star
+              key={n}
+              className={cn(
+                "h-6 w-6",
+                n <= 4
+                  ? "fill-[#FBBF24] text-[#FBBF24]"
+                  : "text-[#9CA3AF]"
+              )}
+            />
+          ))}
+        </div>
+      )}
+      {item.type === "heading1" && (
+        <p className="font-display text-2xl font-bold text-[#111827]">Heading 1</p>
+      )}
+      {item.type === "heading2" && (
+        <p className="font-display text-lg font-semibold text-[#111827]">Heading 2</p>
+      )}
+      {item.type === "text" && (
+        <p className="text-sm text-[#6B7280]">{item.defaultLabel}</p>
+      )}
+      {item.type === "divider" && <div className="h-px w-full bg-[#E5E7EB]" />}
+    </div>
+  );
+}
+
+export default function TallyStyleFormBuilderPage() {
   const router = useRouter();
   const [authOk, setAuthOk] = useState(false);
+  const [recruiterName, setRecruiterName] = useState("Recruiter");
+  const [recruiterCompany, setRecruiterCompany] = useState("");
+
   const [forms, setForms] = useState<JobFormRecord[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-
-  const [headlinePrefix, setHeadlinePrefix] = useState(
-    "Let's schedule an interview to learn more about"
-  );
-  const [headlineAccent, setHeadlineAccent] = useState("your experience.");
+  const [title, setTitle] = useState("Senior Backend Engineer");
   const [kitId, setKitId] = useState(EXPANDED_ROLE_KITS[0].id);
-  const [description, setDescription] = useState(
-    "Share your technical highlights below and pick a preferred date. You'll receive your Round 1 link immediately."
-  );
-  const [askLinkedin, setAskLinkedin] = useState(true);
-  const [askGithub, setAskGithub] = useState(true);
-  const [askExperience, setAskExperience] = useState(true);
-  const [askDate, setAskDate] = useState(true);
   const [autoSendInvite, setAutoSendInvite] = useState(true);
+  const [blocks, setBlocks] = useState<FormBlock[]>(defaultFormBlocks());
 
+  // Right History panel — COLLAPSED by default!
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [roleOpen, setRoleOpen] = useState(false);
   const roleRef = useRef<HTMLDivElement | null>(null);
+
+  // Tally "/" block picker modal
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [insertAfterIdx, setInsertAfterIdx] = useState<number | null>(null);
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [highlightedType, setHighlightedType] = useState<FormBlockType>("short_text");
+  const [slashInput, setSlashInput] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -52,6 +316,14 @@ export default function JobFormsBuilderPage() {
       router.replace("/?login=1");
       return;
     }
+    const savedName = window.localStorage.getItem("vellum_recruiter_name") || "";
+    const savedCompany = window.localStorage.getItem("vellum_recruiter_company") || "";
+    const domain = email.split("@")[1]?.split(".")[0] || "";
+    setRecruiterName(savedName.trim() || email.split("@")[0] || "Recruiter");
+    setRecruiterCompany(
+      savedCompany.trim() ||
+        (domain ? domain.charAt(0).toUpperCase() + domain.slice(1) : "Workspace")
+    );
     setAuthOk(true);
   }, [router]);
 
@@ -73,23 +345,10 @@ export default function JobFormsBuilderPage() {
       const d = await res.json();
       const list: JobFormRecord[] = Array.isArray(d.forms) ? d.forms : [];
       setForms(list);
-      if (list.length > 0 && !activeId) {
-        const f = list[0];
-        setActiveId(f.id);
-        setHeadlinePrefix(f.headlinePrefix);
-        setHeadlineAccent(f.headlineAccent);
-        setKitId(f.kitId);
-        setDescription(f.description);
-        setAskLinkedin(f.askLinkedin);
-        setAskGithub(f.askGithub);
-        setAskExperience(f.askExperience);
-        setAskDate(f.askDate);
-        setAutoSendInvite(f.autoSendInvite);
-      }
     } catch {
       // Ignore
     }
-  }, [activeId]);
+  }, []);
 
   useEffect(() => {
     if (authOk) void loadForms();
@@ -100,46 +359,94 @@ export default function JobFormsBuilderPage() {
     [kitId]
   );
 
-  const activeForm = useMemo(
-    () => forms.find((f) => f.id === activeId) ?? null,
-    [forms, activeId]
-  );
-
-  const handleNewForm = () => {
-    setActiveId(null);
-    setHeadlinePrefix("Let's schedule an interview to learn more about");
-    setHeadlineAccent("your experience.");
-    setKitId(EXPANDED_ROLE_KITS[0].id);
-    setDescription(
-      "Share your technical highlights below and pick a preferred date."
+  const filteredCatalog = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return BLOCK_CATALOG;
+    return BLOCK_CATALOG.filter(
+      (b) =>
+        b.label.toLowerCase().includes(q) ||
+        b.description.toLowerCase().includes(q)
     );
-    setNotice(null);
+  }, [pickerQuery]);
+
+  const activeCatalogItem =
+    filteredCatalog.find((b) => b.type === highlightedType) ??
+    filteredCatalog[0] ??
+    BLOCK_CATALOG[0];
+
+  const openPicker = (afterIndex: number | null) => {
+    setInsertAfterIdx(afterIndex);
+    setPickerQuery("");
+    setHighlightedType("short_text");
+    setPickerOpen(true);
   };
 
-  const handleSave = async () => {
+  const insertBlock = (item: CatalogItem) => {
+    const newBlock: FormBlock = {
+      id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: item.type,
+      label: item.defaultLabel,
+      placeholder: item.defaultPlaceholder,
+      required: item.type === "email",
+      options: item.defaultOptions ? [...item.defaultOptions] : undefined,
+    };
+    setBlocks((prev) => {
+      if (insertAfterIdx === null || insertAfterIdx >= prev.length - 1) {
+        return [...prev, newBlock];
+      }
+      const copy = [...prev];
+      copy.splice(insertAfterIdx + 1, 0, newBlock);
+      return copy;
+    });
+    setPickerOpen(false);
+    setSlashInput("");
+  };
+
+  const updateBlock = (id: string, patch: Partial<FormBlock>) => {
+    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
+
+  const deleteBlock = (id: string) => {
+    setBlocks((prev) => prev.filter((b) => b.id !== id));
+  };
+
+  const loadExistingForm = (f: JobFormRecord) => {
+    setActiveId(f.id);
+    setTitle(`${f.headlinePrefix} ${f.headlineAccent}`.trim() || f.roleName);
+    setKitId(f.kitId);
+    setAutoSendInvite(f.autoSendInvite);
+    setBlocks(f.blocks && f.blocks.length > 0 ? f.blocks : defaultFormBlocks());
+    setHistoryOpen(false);
+  };
+
+  const startBlankForm = () => {
+    setActiveId(null);
+    setTitle("Untitled");
+    setBlocks(defaultFormBlocks());
+    setHistoryOpen(false);
+  };
+
+  const handlePublish = async () => {
     setSaving(true);
-    setNotice(null);
+    setToast(null);
     try {
-      const companyName =
-        typeof window !== "undefined"
-          ? window.localStorage.getItem("vellum_recruiter_company") || "Hiring Team"
-          : "Hiring Team";
       const res = await fetch("/api/forms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: activeId || undefined,
-          headlinePrefix,
-          headlineAccent,
+          headlinePrefix: title.trim() || selectedKit.role,
+          headlineAccent: "",
           kitId,
           roleName: selectedKit.role,
-          companyName,
-          description,
+          companyName: recruiterCompany || "Hiring Team",
+          description: "",
           autoSendInvite,
-          askLinkedin,
-          askGithub,
-          askExperience,
-          askDate,
+          askLinkedin: false,
+          askGithub: false,
+          askExperience: false,
+          askDate: false,
+          blocks,
         }),
       });
       const data = await res.json();
@@ -151,14 +458,21 @@ export default function JobFormsBuilderPage() {
             ? prev.map((f) => (f.id === saved.id ? saved : f))
             : [saved, ...prev]
         );
-        setNotice("Form published! Share the public link below.");
+        const url = `${window.location.origin}/apply/${saved.id}`;
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch {
+          // Ignore clipboard error
+        }
+        setToast("Published & share link copied!");
+        window.setTimeout(() => setToast(null), 3200);
       }
     } finally {
       setSaving(false);
     }
   };
 
-  const copyLink = async (id: string) => {
+  const copyShareUrl = async (id: string) => {
     const url = `${window.location.origin}/apply/${id}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -166,317 +480,723 @@ export default function JobFormsBuilderPage() {
       // Ignore
     }
     setCopiedId(id);
-    window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 2000);
+    window.setTimeout(() => setCopiedId((p) => (p === id ? null : p)), 1800);
   };
 
   if (!authOk) return null;
 
+  const initials =
+    recruiterName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase() || "R";
+
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-white text-[#111827]">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E7EB] px-4 sm:px-6">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-medium text-[#4B5563] hover:bg-[#F9FAFB] hover:text-[#111827]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Dashboard</span>
+    <div className="flex h-screen w-full overflow-hidden bg-[#FFFFFF] text-[#111827]">
+      {/* Vellum Main Left Sidebar (kept pinned across pages) */}
+      <aside className="flex h-screen w-[248px] shrink-0 flex-col justify-between border-r border-[#E5E7EB] bg-[#FFFFFF] px-3.5 py-4 max-md:hidden">
+        <div>
+          <Link href="/dashboard" className="flex items-center gap-2.5 px-2 pb-4">
+            <img
+              src="/vellum.png"
+              alt="Vellum"
+              className="h-8 w-8 shrink-0 rounded-lg object-contain"
+            />
+            <div>
+              <p className="font-display text-[15px] font-semibold leading-tight text-[#111827]">
+                Vellum
+              </p>
+              <p className="text-[11px] text-[#6B7280]">Recruiter Console</p>
+            </div>
           </Link>
-          <span className="h-5 w-px bg-[#E5E7EB]" />
-          <FileText className="h-4 w-4 text-[#111827]" />
-          <span className="text-sm font-semibold">Job Posting Forms</span>
+
+          <nav className="space-y-0.5">
+            <Link
+              href="/dashboard"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <LayoutGrid className="h-4 w-4" />
+              <span>Interview Kits</span>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Code2 className="h-4 w-4" />
+              <span>DSA Bank</span>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <GitBranch className="h-4 w-4" />
+              <span>System Design</span>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>AI &amp; ML Roles</span>
+            </Link>
+            <Link
+              href="/dashboard"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Layers className="h-4 w-4" />
+              <span>Backend &amp; Infra</span>
+            </Link>
+            <Link
+              href="/forms"
+              className="flex w-full items-center gap-2.5 rounded-lg bg-[#F3F4F6] px-2.5 py-2 text-[13.5px] font-medium text-[#111827]"
+            >
+              <FileText className="h-4 w-4" />
+              <span>Job Forms</span>
+            </Link>
+            <Link
+              href="/workflows"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Workflow className="h-4 w-4" />
+              <span>Workflows</span>
+            </Link>
+            <Link
+              href="/signals"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Radio className="h-4 w-4" />
+              <span>Signal Radar</span>
+            </Link>
+            <Link
+              href="/runs/latest"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Activity className="h-4 w-4" />
+              <span>Traces &amp; Evals</span>
+            </Link>
+            <Link
+              href="/policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>Fairness Policy</span>
+            </Link>
+          </nav>
         </div>
 
-        <div className="flex items-center gap-2">
-          {activeForm && (
-            <>
-              <button
-                type="button"
-                onClick={() => void copyLink(activeForm.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F9FAFB]"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                <span>{copiedId === activeForm.id ? "Copied!" : "Copy link"}</span>
-              </button>
-              <Link
-                href={`/apply/${activeForm.id}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F9FAFB]"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Preview</span>
-              </Link>
-            </>
-          )}
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <span>{activeId ? "Save changes" : "Publish form"}</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Saved forms list */}
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-[#E5E7EB] bg-white p-3 md:flex">
-          <button
-            type="button"
-            onClick={handleNewForm}
-            className="mb-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#D1D5DB] text-xs font-medium text-[#111827] hover:border-[#111827]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Form</span>
-          </button>
-          <div className="flex-1 space-y-1 overflow-y-auto">
-            {forms.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  setActiveId(f.id);
-                  setHeadlinePrefix(f.headlinePrefix);
-                  setHeadlineAccent(f.headlineAccent);
-                  setKitId(f.kitId);
-                  setDescription(f.description);
-                  setAskLinkedin(f.askLinkedin);
-                  setAskGithub(f.askGithub);
-                  setAskExperience(f.askExperience);
-                  setAskDate(f.askDate);
-                  setAutoSendInvite(f.autoSendInvite);
-                }}
-                className={cn(
-                  "flex w-full flex-col rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
-                  f.id === activeId
-                    ? "bg-[#EFF6FF] text-[#1D4ED8]"
-                    : "text-[#4B5563] hover:bg-[#F9FAFB]"
-                )}
-              >
-                <span className="truncate font-medium">{f.roleName}</span>
-                <span className="text-[11px] text-[#9CA3AF]">
-                  {f.submissions.length} submissions
-                </span>
-              </button>
-            ))}
+        <Link
+          href="/profile"
+          className="flex min-w-0 items-center gap-2.5 rounded-xl border-t border-[#F3F4F6] px-1.5 pb-1 pt-3 transition-colors hover:bg-[#F9FAFB]"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold uppercase text-white">
+            {initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate whitespace-nowrap text-[13px] font-medium text-[#111827]">
+              {recruiterName}
+            </p>
+            <p className="truncate whitespace-nowrap text-[11px] text-[#6B7280]">
+              {recruiterCompany}
+            </p>
           </div>
-        </aside>
+        </Link>
+      </aside>
 
-        {/* Main split builder + live preview */}
-        <main className="flex-1 overflow-y-auto bg-[#FAFAFA] p-6 sm:p-10">
-          <div className="mx-auto max-w-5xl space-y-6">
-            {notice && (
-              <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2.5 text-xs font-medium text-[#1D4ED8]">
-                {notice}
-              </div>
+      {/* Main Tally-style Doc Canvas Area */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
+        {/* Tally Minimal Top Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#F3F4F6] bg-white px-5">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-[#6B7280]">
+            <span className="truncate font-medium text-[#111827]">
+              {title || "Untitled"}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {/* History toggle (Right panel collapsed by default!) */}
+            <button
+              type="button"
+              title="Forms history"
+              onClick={() => setHistoryOpen((o) => !o)}
+              className={cn(
+                "rounded-md p-1.5 transition-colors",
+                historyOpen
+                  ? "bg-[#F3F4F6] text-[#111827]"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <History className="h-4 w-4" />
+            </button>
+
+            {/* Settings gear */}
+            <button
+              type="button"
+              title="Form settings"
+              onClick={() => setSettingsOpen((o) => !o)}
+              className={cn(
+                "rounded-md p-1.5 transition-colors",
+                settingsOpen
+                  ? "bg-[#F3F4F6] text-[#111827]"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              )}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            {activeId && (
+              <Link
+                href={`/apply/${activeId}`}
+                target="_blank"
+                className="rounded-md px-2.5 py-1.5 text-xs font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              >
+                Preview
+              </Link>
             )}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* Settings */}
-              <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 lg:col-span-5">
-                <h2 className="font-display text-base font-semibold">
-                  Form Settings
-                </h2>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handlePublish()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#2563EB] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-60"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>Publish</span>
+            </button>
+          </div>
+        </header>
 
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Target Role
-                  </label>
-                  <div className="relative mt-1" ref={roleRef}>
+        {/* Inline compact settings bar (only visible when gear clicked) */}
+        <AnimatePresence>
+          {settingsOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden border-b border-[#E5E7EB] bg-[#FAFAFA]"
+            >
+              <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-4 px-6 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs font-medium text-[#4B5563]">
+                    Linked Role:
+                  </span>
+                  <div className="relative" ref={roleRef}>
                     <button
                       type="button"
                       onClick={() => setRoleOpen((o) => !o)}
-                      className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#D1D5DB] bg-white px-3 text-left text-xs font-medium text-[#111827] hover:border-[#2563EB]"
+                      className="flex h-8 w-56 items-center justify-between gap-2 rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-xs font-medium text-[#111827]"
                     >
                       <span className="truncate">{selectedKit.role}</span>
                       <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
                     </button>
-                    <AnimatePresence>
-                      {roleOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 4 }}
-                          className="absolute left-0 right-0 top-11 z-50 max-h-56 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl"
-                        >
-                          {EXPANDED_ROLE_KITS.map((k) => (
-                            <button
-                              key={k.id}
-                              type="button"
-                              onClick={() => {
-                                setKitId(k.id);
-                                setRoleOpen(false);
-                              }}
-                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#374151] hover:bg-[#F3F4F6]"
-                            >
-                              <span className="truncate">{k.role}</span>
-                              {k.id === kitId && (
-                                <Check className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
-                              )}
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Headline
-                  </label>
-                  <input
-                    value={headlinePrefix}
-                    onChange={(e) => setHeadlinePrefix(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-xs focus:border-[#2563EB]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Highlighted blue phrase
-                  </label>
-                  <input
-                    value={headlineAccent}
-                    onChange={(e) => setHeadlineAccent(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#D1D5DB] px-3 text-xs text-[#2563EB] focus:border-[#2563EB]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Description
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#D1D5DB] px-3 py-2 text-xs focus:border-[#2563EB]"
-                  />
-                </div>
-
-                <div className="space-y-2 border-t border-[#F3F4F6] pt-3 text-xs text-[#374151]">
-                  {[
-                    ["Include LinkedIn field", askLinkedin, setAskLinkedin],
-                    ["Include GitHub field", askGithub, setAskGithub],
-                    ["Include Projects / Experience", askExperience, setAskExperience],
-                    ["Include Calendar Date Picker", askDate, setAskDate],
-                    ["Auto-send Round 1 invite email", autoSendInvite, setAutoSendInvite],
-                  ].map(([label, val, setter]) => (
-                    <label
-                      key={label as string}
-                      className="flex cursor-pointer items-center gap-2.5"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={val as boolean}
-                        onChange={(e) =>
-                          (setter as (b: boolean) => void)(e.target.checked)
-                        }
-                        className="h-4 w-4 accent-[#2563EB]"
-                      />
-                      <span>{label as string}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Live preview card matching reference screenshot */}
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-8 shadow-sm lg:col-span-7">
-                <p className="mb-4 font-mono text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-                  Live Candidate Preview
-                </p>
-                <h3 className="font-display text-2xl font-bold leading-snug text-[#111827]">
-                  {headlinePrefix}{" "}
-                  <span className="text-[#2563EB]">{headlineAccent}</span>
-                </h3>
-                <p className="mt-2 text-xs text-[#6B7280]">{description}</p>
-
-                <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <div className="space-y-2.5">
-                    <p className="text-xs font-semibold text-[#111827]">
-                      Your details
-                    </p>
-                    <div className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs leading-9 text-[#9CA3AF]">
-                      Full name
-                    </div>
-                    <div className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs leading-9 text-[#9CA3AF]">
-                      you@example.com
-                    </div>
-                    {askLinkedin && (
-                      <div className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs leading-9 text-[#9CA3AF]">
-                        linkedin.com/in/…
+                    {roleOpen && (
+                      <div className="absolute left-0 top-9 z-40 max-h-56 w-60 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl">
+                        {EXPANDED_ROLE_KITS.map((k) => (
+                          <button
+                            key={k.id}
+                            type="button"
+                            onClick={() => {
+                              setKitId(k.id);
+                              setRoleOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-[#374151] hover:bg-[#F3F4F6]"
+                          >
+                            <span className="truncate">{k.role}</span>
+                            {k.id === kitId && (
+                              <Check className="h-3 w-3 shrink-0 text-[#2563EB]" />
+                            )}
+                          </button>
+                        ))}
                       </div>
                     )}
-                    {askGithub && (
-                      <div className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs leading-9 text-[#9CA3AF]">
-                        github.com/…
-                      </div>
-                    )}
-                    <div className="mt-2 inline-flex h-9 items-center rounded-lg bg-[#2563EB] px-4 text-xs font-semibold text-white">
-                      Submit application →
-                    </div>
                   </div>
-                  {askDate && (
-                    <div>
-                      <p className="text-xs font-semibold text-[#111827]">
-                        Pick a date
-                      </p>
-                      <div className="mt-2.5 h-9 rounded-lg border-2 border-[#2563EB]/60 px-3 text-xs leading-8 text-[#111827]">
-                        Today
-                      </div>
-                      <div className="mt-2 rounded-xl border border-[#E5E7EB] p-3 text-center text-[11px] text-[#6B7280]">
-                        Interactive calendar picker
-                      </div>
-                    </div>
-                  )}
                 </div>
-              </div>
-            </div>
 
-            {/* Submissions */}
-            {activeForm && (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6">
-                <h2 className="font-display text-sm font-semibold">
-                  Submissions ({activeForm.submissions.length})
-                </h2>
-                {activeForm.submissions.length === 0 ? (
-                  <p className="mt-2 text-xs text-[#9CA3AF]">
-                    No applications yet. Copy and share your public form link.
-                  </p>
-                ) : (
-                  <div className="mt-3 divide-y divide-[#F3F4F6]">
-                    {activeForm.submissions.map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex items-center justify-between py-2.5 text-xs"
-                      >
-                        <div>
-                          <p className="font-medium text-[#111827]">{s.name}</p>
-                          <p className="text-[#6B7280]">
-                            {s.email}
-                            {s.preferredDate ? ` · Preferred: ${s.preferredDate}` : ""}
-                          </p>
-                        </div>
-                        <span
-                          className={cn(
-                            "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-                            s.inviteSent
-                              ? "bg-[#ECFDF5] text-[#047857]"
-                              : "bg-[#F3F4F6] text-[#6B7280]"
-                          )}
-                        >
-                          {s.inviteSent ? "Invite sent" : "Saved"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-[#374151]">
+                  <input
+                    type="checkbox"
+                    checked={autoSendInvite}
+                    onChange={(e) => setAutoSendInvite(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#2563EB]"
+                  />
+                  <span>Auto-send Round 1 invite email on submit</span>
+                </label>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Scrollable White Doc Canvas */}
+        <main className="flex-1 overflow-y-auto bg-white px-6 py-16 sm:px-14">
+          <div className="mx-auto max-w-[680px]">
+            {toast && (
+              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-1.5 text-xs font-medium text-[#1D4ED8]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>{toast}</span>
               </div>
             )}
+
+            {/* Giant Editable Form Title */}
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Form title"
+              className="w-full bg-transparent font-display text-[36px] font-bold leading-tight tracking-tight text-[#1F2937] placeholder-[#D1D5DB] focus:outline-none sm:text-[42px]"
+            />
+
+            {/* Editable Tally Blocks */}
+            <div className="mt-8 space-y-5">
+              {blocks.map((block, idx) => (
+                <div key={block.id} className="group relative flex items-start">
+                  {/* Left hover controls (Trash, + Insert below, Grip) */}
+                  <div className="absolute -left-20 top-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 max-sm:hidden">
+                    <button
+                      type="button"
+                      title="Delete block"
+                      onClick={() => deleteBlock(block.id)}
+                      className="rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#DC2626]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Insert block below"
+                      onClick={() => openPicker(idx)}
+                      className="rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="cursor-grab p-1 text-[#D1D5DB]">
+                      <GripVertical className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+
+                  {/* Block Content */}
+                  <div className="w-full">
+                    {block.type === "divider" ? (
+                      <div className="my-2 h-px w-full bg-[#E5E7EB]" />
+                    ) : block.type === "heading1" ? (
+                      <input
+                        value={block.label}
+                        onChange={(e) =>
+                          updateBlock(block.id, { label: e.target.value })
+                        }
+                        placeholder="Heading 1"
+                        className="w-full bg-transparent font-display text-2xl font-bold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
+                      />
+                    ) : block.type === "heading2" ? (
+                      <input
+                        value={block.label}
+                        onChange={(e) =>
+                          updateBlock(block.id, { label: e.target.value })
+                        }
+                        placeholder="Heading 2"
+                        className="w-full bg-transparent font-display text-lg font-semibold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
+                      />
+                    ) : block.type === "text" ? (
+                      <input
+                        value={block.label}
+                        onChange={(e) =>
+                          updateBlock(block.id, { label: e.target.value })
+                        }
+                        placeholder="Add description text..."
+                        className="w-full bg-transparent text-sm text-[#6B7280] placeholder-[#D1D5DB] focus:outline-none"
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={block.label}
+                            onChange={(e) =>
+                              updateBlock(block.id, { label: e.target.value })
+                            }
+                            placeholder="Type a question"
+                            className="min-w-0 flex-1 bg-transparent text-[15px] font-medium text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            title="Toggle required"
+                            onClick={() =>
+                              updateBlock(block.id, { required: !block.required })
+                            }
+                            className={cn(
+                              "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                              block.required
+                                ? "bg-[#111827] text-white"
+                                : "bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#111827]"
+                            )}
+                          >
+                            {block.required ? "Required *" : "Optional"}
+                          </button>
+                        </div>
+
+                        {(block.type === "short_text" ||
+                          block.type === "email" ||
+                          block.type === "link" ||
+                          block.type === "number") && (
+                          <div className="flex h-10 max-w-md items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3">
+                            <input
+                              value={block.placeholder ?? ""}
+                              onChange={(e) =>
+                                updateBlock(block.id, {
+                                  placeholder: e.target.value,
+                                })
+                              }
+                              placeholder="Placeholder text..."
+                              className="w-full bg-transparent text-sm text-[#6B7280] placeholder-[#D1D5DB] focus:outline-none"
+                            />
+                            {block.type === "email" && (
+                              <span className="ml-2 text-xs text-[#9CA3AF]">@</span>
+                            )}
+                            {block.type === "link" && (
+                              <Link2 className="ml-2 h-3.5 w-3.5 text-[#9CA3AF]" />
+                            )}
+                          </div>
+                        )}
+
+                        {block.type === "long_text" && (
+                          <textarea
+                            rows={2}
+                            value={block.placeholder ?? ""}
+                            onChange={(e) =>
+                              updateBlock(block.id, {
+                                placeholder: e.target.value,
+                              })
+                            }
+                            placeholder="Placeholder text..."
+                            className="w-full max-w-md rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-sm text-[#6B7280] placeholder-[#D1D5DB] focus:outline-none"
+                          />
+                        )}
+
+                        {block.type === "date" && (
+                          <div className="flex h-10 max-w-xs items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm text-[#9CA3AF]">
+                            <span>Pick a date</span>
+                            <Calendar className="h-4 w-4" />
+                          </div>
+                        )}
+
+                        {block.type === "rating" && (
+                          <div className="flex items-center gap-1.5">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={cn(
+                                  "h-5 w-5",
+                                  n <= 4
+                                    ? "fill-[#FBBF24] text-[#FBBF24]"
+                                    : "text-[#D1D5DB]"
+                                )}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        {(block.type === "multiple_choice" ||
+                          block.type === "checkboxes" ||
+                          block.type === "dropdown") && (
+                          <div className="space-y-1.5">
+                            {(block.options ?? []).map((opt, oi) => (
+                              <div key={oi} className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    "h-4 w-4 shrink-0 border border-[#D1D5DB]",
+                                    block.type === "multiple_choice"
+                                      ? "rounded-full"
+                                      : "rounded"
+                                  )}
+                                />
+                                <input
+                                  value={opt}
+                                  onChange={(e) => {
+                                    const nextOpts = [...(block.options ?? [])];
+                                    nextOpts[oi] = e.target.value;
+                                    updateBlock(block.id, { options: nextOpts });
+                                  }}
+                                  className="h-7 flex-1 max-w-xs bg-transparent text-sm text-[#374151] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextOpts = (block.options ?? []).filter(
+                                      (_, i) => i !== oi
+                                    );
+                                    updateBlock(block.id, { options: nextOpts });
+                                  }}
+                                  className="text-[#D1D5DB] hover:text-[#DC2626]"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateBlock(block.id, {
+                                  options: [
+                                    ...(block.options ?? []),
+                                    `Option ${(block.options?.length ?? 0) + 1}`,
+                                  ],
+                                })
+                              }
+                              className="inline-flex items-center gap-1 pt-0.5 text-xs text-[#6B7280] hover:text-[#111827]"
+                            >
+                              <Plus className="h-3 w-3" />
+                              <span>Add option</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {/* Tally signature "Type '/' to insert blocks" trigger */}
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => openPicker(blocks.length - 1)}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+                <input
+                  value={slashInput}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setSlashInput(v);
+                    if (v.includes("/")) {
+                      openPicker(blocks.length - 1);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "/") {
+                      e.preventDefault();
+                      openPicker(blocks.length - 1);
+                    }
+                  }}
+                  placeholder="Type '/' to insert blocks"
+                  className="w-full bg-transparent text-sm text-[#9CA3AF] placeholder-[#9CA3AF] focus:outline-none"
+                />
+              </div>
+
+              {/* Crisp Black Submit Preview Button (matches screenshot!) */}
+              <div className="pt-4">
+                <button
+                  type="button"
+                  onClick={() => void handlePublish()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#111111] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#27272A]"
+                >
+                  <span>Submit</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
           </div>
         </main>
+
+        {/* Right Side Panel: Forms History (COLLAPSED by default!) */}
+        <AnimatePresence>
+          {historyOpen && (
+            <motion.aside
+              initial={{ x: 320, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: 320, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed bottom-0 right-0 top-14 z-40 flex w-80 flex-col border-l border-[#E5E7EB] bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3.5">
+                <h2 className="text-sm font-semibold text-[#111827]">
+                  Forms History
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={startBlankForm}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-1 text-[11px] font-medium text-[#111827] hover:bg-[#F3F4F6]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>New</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryOpen(false)}
+                    className="rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                {forms.length === 0 ? (
+                  <p className="px-2 py-6 text-center text-xs text-[#9CA3AF]">
+                    No published forms yet.
+                  </p>
+                ) : (
+                  forms.map((f) => (
+                    <div
+                      key={f.id}
+                      className={cn(
+                        "rounded-xl border p-3 transition-colors",
+                        f.id === activeId
+                          ? "border-[#111827] bg-[#F9FAFB]"
+                          : "border-[#E5E7EB] bg-white hover:border-[#9CA3AF]"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => loadExistingForm(f)}
+                        className="w-full text-left"
+                      >
+                        <p className="truncate text-xs font-semibold text-[#111827]">
+                          {f.headlinePrefix || f.roleName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-[#6B7280]">
+                          {f.roleName} · {f.submissions.length} submissions
+                        </p>
+                      </button>
+                      <div className="mt-2 flex items-center gap-2 border-t border-[#F3F4F6] pt-2">
+                        <button
+                          type="button"
+                          onClick={() => void copyShareUrl(f.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4B5563] hover:text-[#111827]"
+                        >
+                          <Copy className="h-3 w-3" />
+                          <span>{copiedId === f.id ? "Copied" : "Copy link"}</span>
+                        </button>
+                        <Link
+                          href={`/apply/${f.id}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2563EB] hover:underline"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          <span>Open</span>
+                        </Link>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
       </div>
+
+      {/* Tally-style 2-Column "/" Block Picker Modal */}
+      <AnimatePresence>
+        {pickerOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[999] flex items-center justify-center bg-black/45 px-4 backdrop-blur-[2px]"
+            onClick={() => setPickerOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-[540px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+            >
+              {/* Search bar */}
+              <div className="flex items-center gap-3 border-b border-[#E5E7EB] px-4 py-3">
+                <Search className="h-4 w-4 text-[#9CA3AF]" />
+                <input
+                  autoFocus
+                  value={pickerQuery}
+                  onChange={(e) => setPickerQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setPickerOpen(false);
+                    if (e.key === "Enter" && activeCatalogItem) {
+                      insertBlock(activeCatalogItem);
+                    }
+                  }}
+                  placeholder="Find questions, input fields and layout options..."
+                  className="flex-1 bg-transparent text-sm text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12">
+                {/* Left Catalog List */}
+                <div className="overflow-y-auto border-r border-[#E5E7EB] p-2.5 md:col-span-5">
+                  {(["Questions", "Layout blocks"] as const).map((group) => {
+                    const items = filteredCatalog.filter((b) => b.group === group);
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={group} className="mb-3">
+                        <p className="px-2.5 py-1.5 text-[11px] font-semibold text-[#6B7280]">
+                          {group}
+                        </p>
+                        {items.map((item) => {
+                          const Icon = item.icon;
+                          const isActive = activeCatalogItem.type === item.type;
+                          return (
+                            <button
+                              key={item.type}
+                              type="button"
+                              onMouseEnter={() => setHighlightedType(item.type)}
+                              onClick={() => insertBlock(item)}
+                              className={cn(
+                                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
+                                isActive
+                                  ? "bg-[#F3F4F6] font-medium text-[#111827]"
+                                  : "text-[#374151] hover:bg-[#F9FAFB]"
+                              )}
+                            >
+                              <Icon className="h-4 w-4 shrink-0 text-[#6B7280]" />
+                              <span>{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Right Live Example Preview Pane */}
+                <div className="hidden flex-col justify-between p-6 md:col-span-7 md:flex">
+                  <div>
+                    <div className="flex items-start justify-between gap-3 border-b border-[#F3F4F6] pb-5">
+                      <div>
+                        <h3 className="font-display text-lg font-bold text-[#111827]">
+                          {activeCatalogItem.label}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
+                          {activeCatalogItem.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => insertBlock(activeCatalogItem)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+                      >
+                        <span>Insert</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mt-6">
+                      <span className="inline-block rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#6B7280]">
+                        Example
+                      </span>
+                      <div className="mt-4">
+                        <BlockPreviewExample item={activeCatalogItem} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

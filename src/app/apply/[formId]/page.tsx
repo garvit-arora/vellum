@@ -1,23 +1,13 @@
 "use client";
 
 import { use, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import type { JobFormRecord } from "@/lib/form-store";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Loader2, Star } from "lucide-react";
+import type { FormBlock, JobFormRecord } from "@/lib/form-store";
 import { cn } from "@/lib/utils";
 
 const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
 ];
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
@@ -35,20 +25,16 @@ export default function ApplyJobFormPage({
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [linkedin, setLinkedin] = useState("");
-  const [github, setGithub] = useState("");
-  const [experience, setExperience] = useState("");
+  // Dynamic block answers keyed by block.id
+  const [answers, setAnswers] = useState<Record<string, string | string[] | number>>({});
+  const [openDateBlockId, setOpenDateBlockId] = useState<string | null>(null);
 
-  // Interactive calendar state matching reference UI
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [selectedDate, setSelectedDate] = useState<Date>(today);
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState<{ inviteSent: boolean } | null>(null);
+  const [submitted, setSubmitted] = useState<{ inviteSent: boolean; email: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,59 +53,87 @@ export default function ApplyJobFormPage({
   }, [formId]);
 
   const calendarCells = useMemo(() => {
-    const firstOfMonth = new Date(viewYear, viewMonth, 1);
-    const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday = 0
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
+    const first = new Date(viewYear, viewMonth, 1);
+    const offset = (first.getDay() + 6) % 7;
+    const days = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const prevDays = new Date(viewYear, viewMonth, 0).getDate();
     const cells: Array<{ day: number; inMonth: boolean; date: Date }> = [];
-
-    for (let i = startOffset - 1; i >= 0; i--) {
-      const d = prevMonthDays - i;
-      cells.push({
-        day: d,
-        inMonth: false,
-        date: new Date(viewYear, viewMonth - 1, d),
-      });
+    for (let i = offset - 1; i >= 0; i--) {
+      cells.push({ day: prevDays - i, inMonth: false, date: new Date(viewYear, viewMonth - 1, prevDays - i) });
     }
-    for (let d = 1; d <= daysInMonth; d++) {
-      cells.push({
-        day: d,
-        inMonth: true,
-        date: new Date(viewYear, viewMonth, d),
-      });
+    for (let d = 1; d <= days; d++) {
+      cells.push({ day: d, inMonth: true, date: new Date(viewYear, viewMonth, d) });
     }
     while (cells.length < 42) {
-      const nextDay = cells.length - startOffset - daysInMonth + 1;
-      cells.push({
-        day: nextDay,
-        inMonth: false,
-        date: new Date(viewYear, viewMonth + 1, nextDay),
-      });
+      const next = cells.length - offset - days + 1;
+      cells.push({ day: next, inMonth: false, date: new Date(viewYear, viewMonth + 1, next) });
     }
     return cells;
   }, [viewYear, viewMonth]);
 
-  const prevMonth = () => {
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear((y) => y - 1);
-    } else {
-      setViewMonth((m) => m - 1);
-    }
-  };
+  const blocks: FormBlock[] = useMemo(() => {
+    if (!form) return [];
+    if (form.blocks && form.blocks.length > 0) return form.blocks;
+    // Legacy forms without blocks fallback
+    return [
+      { id: "blk-name", type: "short_text", label: "Full name", placeholder: "Your name", required: true },
+      { id: "blk-email", type: "email", label: "Email", placeholder: "you@example.com", required: true },
+      ...(form.askLinkedin ? [{ id: "blk-li", type: "link" as const, label: "LinkedIn", placeholder: "linkedin.com/in/your-profile" }] : []),
+      ...(form.askGithub ? [{ id: "blk-gh", type: "link" as const, label: "GitHub", placeholder: "github.com/username" }] : []),
+      ...(form.askExperience ? [{ id: "blk-exp", type: "long_text" as const, label: "Experience & Projects", placeholder: "What have you built?" }] : []),
+      ...(form.askDate ? [{ id: "blk-date", type: "date" as const, label: "Preferred interview date" }] : []),
+    ];
+  }, [form]);
 
-  const nextMonth = () => {
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear((y) => y + 1);
-    } else {
-      setViewMonth((m) => m + 1);
-    }
+  const setVal = (id: string, val: string | string[] | number) => {
+    setAnswers((prev) => ({ ...prev, [id]: val }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form || !name.trim() || !email.trim()) return;
+    if (!form) return;
+
+    // Smartly resolve name, email, linkedin, github, date & labeled answers
+    let resolvedName = "";
+    let resolvedEmail = "";
+    let resolvedLinkedin = "";
+    let resolvedGithub = "";
+    let resolvedDate = "";
+    const labeledAnswers: Record<string, string | string[] | number> = {};
+
+    for (const b of blocks) {
+      if (b.type === "heading1" || b.type === "heading2" || b.type === "text" || b.type === "divider") {
+        continue;
+      }
+      const v = answers[b.id];
+      const strVal = Array.isArray(v) ? v.join(", ") : String(v ?? "").trim();
+      if (b.required && !strVal) {
+        setError(`Please fill out "${b.label}".`);
+        return;
+      }
+      const lower = b.label.toLowerCase();
+      if (!resolvedEmail && (b.type === "email" || lower.includes("email"))) {
+        resolvedEmail = strVal;
+      } else if (!resolvedName && lower.includes("name")) {
+        resolvedName = strVal;
+      } else if (!resolvedLinkedin && lower.includes("linkedin")) {
+        resolvedLinkedin = strVal;
+      } else if (!resolvedGithub && lower.includes("github")) {
+        resolvedGithub = strVal;
+      } else if (!resolvedDate && b.type === "date") {
+        resolvedDate = strVal;
+      }
+      if (strVal) labeledAnswers[b.label || b.id] = v ?? "";
+    }
+
+    if (!resolvedEmail) {
+      setError("Please provide an email address.");
+      return;
+    }
+    if (!resolvedName) {
+      resolvedName = resolvedEmail.split("@")[0] || "Candidate";
+    }
+
     setSubmitting(true);
     setError(null);
     try {
@@ -128,27 +142,27 @@ export default function ApplyJobFormPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           formId: form.id,
-          name: name.trim(),
-          email: email.trim(),
-          linkedin: linkedin.trim()
-            ? `https://linkedin.com/in/${linkedin.trim()}`
-            : undefined,
-          github: github.trim()
-            ? `https://github.com/${github.trim()}`
-            : undefined,
-          experience: experience.trim() || undefined,
-          preferredDate: form.askDate ? formatDateLabel(selectedDate) : undefined,
+          name: resolvedName,
+          email: resolvedEmail,
+          linkedin: resolvedLinkedin || undefined,
+          github: resolvedGithub || undefined,
+          preferredDate: resolvedDate || undefined,
+          answers: labeledAnswers,
           origin: window.location.origin,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Could not submit application.");
+        setError(data.error || "Could not submit form.");
         return;
       }
-      setSubmitted({ inviteSent: Boolean(data.inviteSent) });
+      setSubmitted({
+        inviteSent: Boolean(data.inviteSent),
+        email: resolvedEmail,
+        name: resolvedName,
+      });
     } catch {
-      setError("Network error submitting your application.");
+      setError("Network error submitting form.");
     } finally {
       setSubmitting(false);
     }
@@ -166,10 +180,10 @@ export default function ApplyJobFormPage({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-white px-6 text-center">
         <h1 className="font-display text-2xl font-bold text-[#111827]">
-          Job form not found
+          Form not found
         </h1>
         <p className="mt-2 text-sm text-[#6B7280]">
-          This application link may be invalid or no longer active.
+          This application link may be invalid or removed.
         </p>
       </div>
     );
@@ -182,206 +196,283 @@ export default function ApplyJobFormPage({
           <Check className="h-6 w-6" />
         </span>
         <h1 className="mt-5 font-display text-3xl font-bold tracking-tight text-[#111827]">
-          Application received
+          Submitted
         </h1>
         <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[#6B7280]">
           {submitted.inviteSent
-            ? `Thanks, ${name}! We've sent your unique Round 1 interview link to ${email}. Please check your inbox and use a laptop to join.`
-            : `Thanks, ${name}! Your application for ${form.roleName} has been submitted to ${form.companyName}.`}
+            ? `Thanks, ${submitted.name}! Your unique Round 1 interview link has been emailed to ${submitted.email}.`
+            : `Thanks, ${submitted.name}! Your application has been recorded.`}
         </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] px-6 py-16 text-[#111827] sm:py-24">
-      <div className="mx-auto max-w-4xl">
-        {/* Ditto reference editorial headline with crisp blue highlight */}
-        <h1 className="max-w-2xl font-display text-3xl font-bold leading-[1.18] tracking-tight text-[#111827] sm:text-[42px]">
+    <div className="min-h-screen bg-white px-6 py-16 text-[#111827] sm:py-24">
+      <form onSubmit={handleSubmit} className="mx-auto max-w-[660px] space-y-6">
+        <h1 className="font-display text-3xl font-bold leading-tight tracking-tight text-[#111827] sm:text-[42px]">
           {form.headlinePrefix}{" "}
-          <span className="text-[#2563EB]">{form.headlineAccent}</span>
+          {form.headlineAccent && (
+            <span className="text-[#2563EB]">{form.headlineAccent}</span>
+          )}
         </h1>
-        {form.description && (
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#6B7280]">
-            {form.description}
-          </p>
-        )}
 
-        <form
-          onSubmit={handleSubmit}
-          className={cn(
-            "mt-12 grid grid-cols-1 gap-10",
-            form.askDate ? "md:grid-cols-2 md:gap-14" : "max-w-md"
-          )}
-        >
-          {/* Left column: Your details */}
-          <div>
-            <h2 className="text-lg font-semibold text-[#111827]">Your details</h2>
-            <div className="mt-4 space-y-3">
-              <input
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Full name"
-                className="h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] transition-colors focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/15"
-              />
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] transition-colors focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/15"
-              />
+        <div className="space-y-6 pt-2">
+          {blocks.map((block) => {
+            if (block.type === "divider") {
+              return <div key={block.id} className="h-px w-full bg-[#E5E7EB]" />;
+            }
+            if (block.type === "heading1") {
+              return (
+                <h2 key={block.id} className="pt-2 font-display text-2xl font-bold text-[#111827]">
+                  {block.label}
+                </h2>
+              );
+            }
+            if (block.type === "heading2") {
+              return (
+                <h3 key={block.id} className="pt-1 font-display text-lg font-semibold text-[#111827]">
+                  {block.label}
+                </h3>
+              );
+            }
+            if (block.type === "text") {
+              return (
+                <p key={block.id} className="text-sm leading-relaxed text-[#6B7280]">
+                  {block.label}
+                </p>
+              );
+            }
 
-              {form.askLinkedin && (
-                <div className="flex h-11 w-full overflow-hidden rounded-lg border border-[#D1D5DB] bg-white focus-within:border-[#2563EB] focus-within:ring-4 focus-within:ring-[#2563EB]/15">
-                  <span className="flex shrink-0 select-none items-center border-r border-[#F3F4F6] bg-[#FAFAFA] px-3 text-xs text-[#6B7280]">
-                    linkedin.com/in/
-                  </span>
+            const val = answers[block.id];
+
+            return (
+              <div key={block.id} className="space-y-2">
+                <label className="block text-[15px] font-medium text-[#111827]">
+                  {block.label}
+                  {block.required && <span className="ml-1 text-[#DC2626]">*</span>}
+                </label>
+
+                {(block.type === "short_text" ||
+                  block.type === "email" ||
+                  block.type === "link" ||
+                  block.type === "number") && (
                   <input
-                    value={linkedin}
-                    onChange={(e) => {
-                      const raw = e.target.value.trim();
-                      const m = raw.match(/linkedin\.com\/in\/([^/?#]+)/i);
-                      setLinkedin(
-                        m
-                          ? m[1]
-                          : raw
-                              .replace(/^https?:\/\/(www\.)?/i, "")
-                              .replace(/^linkedin\.com\/in\//i, "")
-                              .replace(/^\/+/, "")
-                      );
-                    }}
-                    placeholder="your-profile"
-                    className="min-w-0 flex-1 bg-transparent px-3 text-sm text-[#111827] placeholder-[#9CA3AF]"
+                    type={
+                      block.type === "email"
+                        ? "email"
+                        : block.type === "number"
+                          ? "number"
+                          : "text"
+                    }
+                    required={block.required}
+                    value={String(val ?? "")}
+                    onChange={(e) => setVal(block.id, e.target.value)}
+                    placeholder={block.placeholder}
+                    className="h-11 w-full max-w-md rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/15"
                   />
-                </div>
-              )}
+                )}
 
-              {form.askGithub && (
-                <div className="flex h-11 w-full overflow-hidden rounded-lg border border-[#D1D5DB] bg-white focus-within:border-[#2563EB] focus-within:ring-4 focus-within:ring-[#2563EB]/15">
-                  <span className="flex shrink-0 select-none items-center border-r border-[#F3F4F6] bg-[#FAFAFA] px-3 text-xs text-[#6B7280]">
-                    github.com/
-                  </span>
-                  <input
-                    value={github}
-                    onChange={(e) => {
-                      const raw = e.target.value.trim();
-                      const m = raw.match(/github\.com\/([^/?#]+)/i);
-                      setGithub(
-                        m
-                          ? m[1]
-                          : raw
-                              .replace(/^https?:\/\/(www\.)?/i, "")
-                              .replace(/^github\.com\//i, "")
-                              .replace(/^\/+/, "")
-                      );
-                    }}
-                    placeholder="your-username"
-                    className="min-w-0 flex-1 bg-transparent px-3 text-sm text-[#111827] placeholder-[#9CA3AF]"
+                {block.type === "long_text" && (
+                  <textarea
+                    rows={3}
+                    required={block.required}
+                    value={String(val ?? "")}
+                    onChange={(e) => setVal(block.id, e.target.value)}
+                    placeholder={block.placeholder}
+                    className="w-full max-w-md rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/15"
                   />
-                </div>
-              )}
+                )}
 
-              {form.askExperience && (
-                <textarea
-                  rows={3}
-                  value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
-                  placeholder="Key projects, tech stack, or highlights..."
-                  className="w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-[#111827] placeholder-[#9CA3AF] transition-colors focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/15"
-                />
-              )}
-            </div>
-
-            {error && <p className="mt-3 text-xs text-[#DC2626]">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="mt-5 inline-flex h-11 items-center gap-2 rounded-lg bg-[#2563EB] px-6 text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(37,99,235,0.45)] transition-colors hover:bg-[#1D4ED8] disabled:opacity-60"
-            >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              <span>Submit application</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Right column: Pick a date (exact reference calendar UI!) */}
-          {form.askDate && (
-            <div>
-              <h2 className="text-lg font-semibold text-[#111827]">Pick a date</h2>
-              <div className="mt-4 h-11 w-full rounded-lg border-2 border-[#2563EB]/70 bg-white px-3.5 text-sm leading-[40px] text-[#111827] shadow-[0_0_0_3px_rgba(37,99,235,0.12)]">
-                {formatDateLabel(selectedDate)}
-              </div>
-
-              <div className="mt-2 rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_18px_45px_-20px_rgba(17,24,39,0.2)]">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-semibold text-[#111827]">
-                    {MONTHS[viewMonth]}{" "}
-                    <span className="ml-1 font-normal text-[#6B7280]">
-                      {viewYear}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={prevMonth}
-                      className="rounded-md p-1.5 text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={nextMonth}
-                      className="rounded-md p-1.5 text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 grid grid-cols-7 gap-y-2 text-center text-xs font-medium text-[#9CA3AF]">
-                  {WEEKDAYS.map((d) => (
-                    <span key={d}>{d}</span>
-                  ))}
-                </div>
-
-                <div className="mt-2 grid grid-cols-7 gap-1 text-center text-sm">
-                  {calendarCells.map((cell, idx) => {
-                    const isSelected =
-                      cell.date.getFullYear() === selectedDate.getFullYear() &&
-                      cell.date.getMonth() === selectedDate.getMonth() &&
-                      cell.date.getDate() === selectedDate.getDate();
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setSelectedDate(cell.date);
-                          setViewMonth(cell.date.getMonth());
-                          setViewYear(cell.date.getFullYear());
-                        }}
-                        className={cn(
-                          "mx-auto flex h-9 w-9 items-center justify-center rounded-lg text-sm transition-colors",
-                          isSelected
-                            ? "bg-[#EFF6FF] font-semibold text-[#2563EB] ring-1 ring-[#2563EB]/30"
-                            : cell.inMonth
-                              ? "text-[#111827] hover:bg-[#F3F4F6]"
-                              : "text-[#D1D5DB] hover:bg-[#F9FAFB]"
-                        )}
+                {block.type === "multiple_choice" && (
+                  <div className="space-y-2">
+                    {(block.options ?? []).map((opt) => (
+                      <label
+                        key={opt}
+                        className="flex cursor-pointer items-center gap-2.5 text-sm text-[#374151]"
                       >
-                        {cell.day}
+                        <input
+                          type="radio"
+                          name={block.id}
+                          checked={val === opt}
+                          onChange={() => setVal(block.id, opt)}
+                          className="h-4 w-4 accent-[#111827]"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {block.type === "checkboxes" && (
+                  <div className="space-y-2">
+                    {(block.options ?? []).map((opt) => {
+                      const arr = Array.isArray(val) ? val : [];
+                      const checked = arr.includes(opt);
+                      return (
+                        <label
+                          key={opt}
+                          className="flex cursor-pointer items-center gap-2.5 text-sm text-[#374151]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setVal(
+                                block.id,
+                                checked
+                                  ? arr.filter((x) => x !== opt)
+                                  : [...arr, opt]
+                              )
+                            }
+                            className="h-4 w-4 accent-[#111827]"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {block.type === "dropdown" && (
+                  <select
+                    value={String(val ?? "")}
+                    onChange={(e) => setVal(block.id, e.target.value)}
+                    className="h-11 w-full max-w-md rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm text-[#111827] focus:border-[#2563EB]"
+                  >
+                    <option value="">Select an option</option>
+                    {(block.options ?? []).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {block.type === "rating" && (
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setVal(block.id, n)}
+                        className="p-0.5"
+                      >
+                        <Star
+                          className={cn(
+                            "h-6 w-6 transition-colors",
+                            Number(val ?? 0) >= n
+                              ? "fill-[#FBBF24] text-[#FBBF24]"
+                              : "text-[#D1D5DB]"
+                          )}
+                        />
                       </button>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                )}
+
+                {block.type === "date" && (
+                  <div className="max-w-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenDateBlockId((curr) =>
+                          curr === block.id ? null : block.id
+                        )
+                      }
+                      className="flex h-11 w-full items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm text-[#111827] hover:border-[#2563EB]"
+                    >
+                      <span className={val ? "text-[#111827]" : "text-[#9CA3AF]"}>
+                        {val ? String(val) : "Pick a date"}
+                      </span>
+                    </button>
+                    {openDateBlockId === block.id && (
+                      <div className="mt-2 rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-xl">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold">
+                            {MONTHS[viewMonth]} {viewYear}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (viewMonth === 0) {
+                                  setViewMonth(11);
+                                  setViewYear((y) => y - 1);
+                                } else setViewMonth((m) => m - 1);
+                              }}
+                              className="rounded p-1 hover:bg-[#F3F4F6]"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (viewMonth === 11) {
+                                  setViewMonth(0);
+                                  setViewYear((y) => y + 1);
+                                } else setViewMonth((m) => m + 1);
+                              }}
+                              className="rounded p-1 hover:bg-[#F3F4F6]"
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-3 grid grid-cols-7 text-center text-[10px] font-medium text-[#9CA3AF]">
+                          {WEEKDAYS.map((w) => (
+                            <span key={w}>{w}</span>
+                          ))}
+                        </div>
+                        <div className="mt-1 grid grid-cols-7 gap-0.5 text-center">
+                          {calendarCells.map((cell, ci) => {
+                            const label = formatDateLabel(cell.date);
+                            const selected = val === label;
+                            return (
+                              <button
+                                key={ci}
+                                type="button"
+                                onClick={() => {
+                                  setVal(block.id, label);
+                                  setOpenDateBlockId(null);
+                                }}
+                                className={cn(
+                                  "mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs",
+                                  selected
+                                    ? "bg-[#EFF6FF] font-semibold text-[#2563EB]"
+                                    : cell.inMonth
+                                      ? "text-[#111827] hover:bg-[#F3F4F6]"
+                                      : "text-[#D1D5DB]"
+                                )}
+                              >
+                                {cell.day}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </div>
-          )}
-        </form>
-      </div>
+            );
+          })}
+        </div>
+
+        {error && <p className="text-xs text-[#DC2626]">{error}</p>}
+
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-[#111111] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#27272A] disabled:opacity-60"
+          >
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <span>Submit</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

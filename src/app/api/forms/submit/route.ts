@@ -15,6 +15,7 @@ const SubmitSchema = z.object({
   github: z.string().max(200).optional(),
   experience: z.string().max(3000).optional(),
   preferredDate: z.string().max(60).optional(),
+  answers: z.record(z.string(), z.union([z.string(), z.array(z.string()), z.number()])).optional(),
   origin: z.string().optional(),
 });
 
@@ -40,11 +41,17 @@ export async function POST(req: NextRequest) {
 
   const email = parsed.data.email.trim().toLowerCase();
   const name = parsed.data.name.trim();
+  const customLines = parsed.data.answers
+    ? Object.entries(parsed.data.answers)
+        .filter(([, v]) => (Array.isArray(v) ? v.length > 0 : String(v).trim().length > 0))
+        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+    : [];
   const detailsText = [
     parsed.data.experience ? `Experience & Projects: ${parsed.data.experience}` : "",
     parsed.data.linkedin ? `LinkedIn: ${parsed.data.linkedin}` : "",
     parsed.data.github ? `GitHub: ${parsed.data.github}` : "",
     parsed.data.preferredDate ? `Preferred Interview Date: ${parsed.data.preferredDate}` : "",
+    ...customLines,
   ]
     .filter(Boolean)
     .join("\n");
@@ -117,6 +124,7 @@ export async function POST(req: NextRequest) {
     github: parsed.data.github,
     experience: parsed.data.experience,
     preferredDate: parsed.data.preferredDate,
+    answers: parsed.data.answers,
     inviteSent,
     submittedAt: new Date().toISOString(),
   };
