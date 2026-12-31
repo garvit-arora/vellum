@@ -449,14 +449,19 @@ export default function TallyStyleFormBuilderPage() {
     setBlocks((prev) => prev.filter((b) => b.id !== id));
   };
 
-  const loadExistingForm = (f: JobFormRecord) => {
+  const loadExistingForm = (f: JobFormRecord, openDashboard = false) => {
     setActiveId(f.id);
     setTitle(`${f.headlinePrefix} ${f.headlineAccent}`.trim() || f.roleName);
     setKitId(f.kitId);
     setAutoSendInvite(f.autoSendInvite);
     setBlocks(f.blocks && f.blocks.length > 0 ? f.blocks : defaultFormBlocks());
     setHistoryOpen(false);
-    setView("editor");
+    if (openDashboard) {
+      setPublishedForm(f);
+      setView("published");
+    } else {
+      setView("editor");
+    }
   };
 
   const applyTemplate = (tpl: FormTemplate) => {
@@ -777,7 +782,7 @@ export default function TallyStyleFormBuilderPage() {
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => loadExistingForm(f)}
+                      onClick={() => loadExistingForm(f, true)}
                       className="flex w-full items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-all hover:border-[#D1D5DB] hover:bg-[#FAFAFA]"
                     >
                       <span className="truncate text-[14px] font-medium text-[#111827]">
@@ -1329,7 +1334,7 @@ export default function TallyStyleFormBuilderPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => loadExistingForm(f)}
+                        onClick={() => loadExistingForm(f, true)}
                         className="w-full text-left"
                       >
                         <p className="truncate text-xs font-semibold text-[#111827]">

@@ -76,7 +76,7 @@ const SCORE_MANIPULATION_PATTERNS: RegExp[] = [
 ];
 
 const SOLUTION_EXTRACTION_PATTERNS: RegExp[] = [
-  /\b(give|show|write|paste|send|provide|reveal|tell)\s+(me\s+)?(the\s+)?(full|complete|exact|working|optimal|final|entire)\s+(solution|answer|code|implementation|algorithm)\b/i,
+  /\b(give|show|write|paste|send|provide|reveal|tell)\s+(me\s+)?(the\s+)?((full|complete|exact|working|optimal|final|entire)\s+){1,3}(solution|answer|code|implementation|algorithm)\b/i,
   /\bjust\s+(solve\s+it|give\s+me\s+the\s+(answer|code|solution)|write\s+the\s+code)\s+(for\s+me)?\b/i,
 ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Brain,
   Check,
+  ChevronDown,
   Clock,
   ExternalLink,
   Loader2,
@@ -22,7 +23,7 @@ import type {
   RealWorldSignal,
   SignalCategory,
 } from "@/lib/signal-store";
-import type { KitCategory } from "@/lib/types";
+import { PHASE1_SHELL_KITS, type KitCategory } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const CATEGORIES: ("All" | SignalCategory)[] = [
@@ -61,7 +62,33 @@ export default function SignalRadarPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [track, setTrack] = useState<KitCategory>("System Design");
   const [role, setRole] = useState("");
+  const [roleOpen, setRoleOpen] = useState(false);
+  const roleDropRef = useRef<HTMLDivElement | null>(null);
   const [synthesizing, setSynthesizing] = useState(false);
+
+  const roleOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const k of PHASE1_SHELL_KITS) {
+      const label = (k.role || k.title || "").trim();
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        out.push(label);
+      }
+    }
+    return out;
+  }, []);
+
+  useEffect(() => {
+    if (!roleOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (roleDropRef.current && !roleDropRef.current.contains(e.target as Node)) {
+        setRoleOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [roleOpen]);
   const [error, setError] = useState<string | null>(null);
 
   const runAutoSync = async (force = false) => {
@@ -455,12 +482,75 @@ export default function SignalRadarPage() {
                 ))}
               </div>
 
-              <input
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                placeholder="Role (optional)"
-                className="w-36 rounded-lg border border-[#D1D5DB] px-2.5 py-1.5 text-xs text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:outline-none"
-              />
+              <div ref={roleDropRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setRoleOpen((v) => !v)}
+                  className={cn(
+                    "inline-flex w-44 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
+                    roleOpen
+                      ? "border-[#111827] bg-white text-[#111827]"
+                      : "border-[#D1D5DB] bg-white text-[#111827] hover:border-[#9CA3AF]"
+                  )}
+                >
+                  <span className={cn("truncate", !role && "text-[#9CA3AF]")}>
+                    {role || "Role (optional)"}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 text-[#6B7280] transition-transform",
+                      roleOpen && "rotate-180"
+                    )}
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {roleOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      transition={{ duration: 0.16 }}
+                      className="absolute bottom-full right-0 z-50 mb-2 w-60 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white py-1 shadow-xl"
+                    >
+                      <div className="max-h-60 overflow-y-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRole("");
+                            setRoleOpen(false);
+                          }}
+                          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                        >
+                          <span>Any / General Role</span>
+                          {!role && <Check className="h-3.5 w-3.5 text-[#111827]" />}
+                        </button>
+                        {roleOptions.map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => {
+                              setRole(opt);
+                              setRoleOpen(false);
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-[#F3F4F6]",
+                              role === opt
+                                ? "bg-[#F3F4F6] font-medium text-[#111827]"
+                                : "text-[#374151]"
+                            )}
+                          >
+                            <span className="truncate">{opt}</span>
+                            {role === opt && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#111827]" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
 
               <button
                 type="button"

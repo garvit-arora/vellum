@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -44,7 +44,7 @@ export default function LandingPage() {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const [stage, setStage] = useState<Stage>("landing");
+  const [stage, setStage] = useState<Stage>("login");
   const [typedText, setTypedText] = useState("");
   const [typingDone, setTypingDone] = useState(false);
   const [ctaVisible, setCtaVisible] = useState(false);
@@ -72,7 +72,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
-    const wantsLogin = sp.get("login") === "1";
+    const wantsLogin = true;
 
     try {
       const done = window.localStorage.getItem("vellum_recruiter_onboarded") === "1";
@@ -371,20 +371,20 @@ export default function LandingPage() {
         setOnboardError(d.error || "Could not save recruiter profile.");
         return;
       }
+      const cleanEmail = workEmail.trim().toLowerCase();
+      await fetch("/api/auth/recruiter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "mark_onboarded",
+          email: cleanEmail,
+          name: fullName,
+          company: realCompany,
+          companyWebsite: normalizedWebsite || undefined,
+          linkedin: normalizedLinkedin || undefined,
+        }),
+      });
       try {
-        const cleanEmail = workEmail.trim().toLowerCase();
-        void fetch("/api/auth/recruiter", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "mark_onboarded",
-            email: cleanEmail,
-            name: fullName,
-            company: realCompany,
-            companyWebsite: normalizedWebsite || undefined,
-            linkedin: normalizedLinkedin || undefined,
-          }),
-        });
         window.localStorage.setItem("vellum_recruiter_onboarded", "1");
         window.localStorage.setItem("vellum_recruiter_email", cleanEmail);
         window.localStorage.setItem("vellum_recruiter_name", fullName);
@@ -534,20 +534,13 @@ export default function LandingPage() {
             className="relative z-20 flex min-h-screen w-full flex-col justify-between bg-[#F7F7F7] px-8 py-8 sm:px-14 md:w-1/2"
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <img
-                  src="/vellum.png"
-                  alt="Vellum"
-                  className="h-7 w-7 rounded-md object-contain"
-                />
-                <button
-                  type="button"
-                  onClick={() => setStage("landing")}
-                  className="font-mono text-xs text-[#6B7280] hover:text-[#191919]"
-                >
-                  ← Back
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/")}
+                className="font-mono text-xs text-[#6B7280] hover:text-[#191919]"
+              >
+                ← Back
+              </button>
               <Link
                 href="/policy"
                 target="_blank"
@@ -847,9 +840,7 @@ export default function LandingPage() {
               </AnimatePresence>
             </div>
 
-            <p className="text-xs text-[#9CA3AF]">
-              Recruiter workspace · Verified technical interviews
-            </p>
+            <div aria-hidden="true" />
           </motion.div>
         )}
       </AnimatePresence>

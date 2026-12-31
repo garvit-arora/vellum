@@ -40,12 +40,19 @@ async function findByEmail(email: string): Promise<RecruiterAuthRecord | null> {
   const db = await getMongoDb();
   if (db) {
     const doc = await db.collection<RecruiterAuthRecord>("recruiters").findOne({ email });
-    return doc ?? null;
+    if (doc) return doc;
   }
   return readLocalStore().find((r) => r.email === email) ?? null;
 }
 
 async function upsertAccount(record: RecruiterAuthRecord): Promise<"mongodb" | "local"> {
+  // Always persist locally so accounts survive transient MongoDB blips / cold starts
+  const list = readLocalStore();
+  const idx = list.findIndex((r) => r.email === record.email);
+  if (idx >= 0) list[idx] = record;
+  else list.push(record);
+  writeLocalStore(list);
+
   const db = await getMongoDb();
   if (db) {
     await db
@@ -53,11 +60,6 @@ async function upsertAccount(record: RecruiterAuthRecord): Promise<"mongodb" | "
       .updateOne({ email: record.email }, { $set: record }, { upsert: true });
     return "mongodb";
   }
-  const list = readLocalStore();
-  const idx = list.findIndex((r) => r.email === record.email);
-  if (idx >= 0) list[idx] = record;
-  else list.push(record);
-  writeLocalStore(list);
   return "local";
 }
 

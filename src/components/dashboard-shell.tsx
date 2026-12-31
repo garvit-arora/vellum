@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Check,
   Code2,
@@ -547,6 +548,22 @@ export function DashboardShell() {
               <GraduationCap className="h-4 w-4" />
               <span>Internships</span>
             </button>
+
+            <Link
+              href="/vellum-ai"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Brain className="h-4 w-4" />
+              <span>Vellum AI</span>
+            </Link>
+
+            <Link
+              href="/reports"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Reports</span>
+            </Link>
 
             <Link
               href="/forms"
