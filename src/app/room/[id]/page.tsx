@@ -276,12 +276,16 @@ export default function LiveRoomPage({
 
       let savedToken = "";
       try {
-        window.localStorage.setItem(`vellum_done_${id}`, "1");
         const sp = new URLSearchParams(window.location.search);
         savedToken =
           sp.get("token") ||
           window.sessionStorage.getItem(`vellum_token_${id}`) ||
           "";
+        if (savedToken) {
+          window.localStorage.setItem(`vellum_done_token_${savedToken}`, "1");
+        } else {
+          window.localStorage.setItem(`vellum_done_${id}`, "1");
+        }
       } catch {
         // Ignore storage errors
       }
@@ -333,18 +337,18 @@ export default function LiveRoomPage({
     return () => window.removeEventListener("pagehide", handlePageHide);
   }, [id, alreadySubmitted, interviewEnded]);
 
-  // One-time link lockout check (localStorage + server-side token expiration)
+  // One-time link lockout check (token-specific localStorage + MongoDB/server expiration)
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(`vellum_done_${id}`) === "1") {
-        setAlreadySubmitted(true);
-        endedRef.current = true;
-        return;
-      }
       const sp = new URLSearchParams(window.location.search);
       const token =
         sp.get("token") || window.sessionStorage.getItem(`vellum_token_${id}`);
       if (token) {
+        if (window.localStorage.getItem(`vellum_done_token_${token}`) === "1") {
+          setAlreadySubmitted(true);
+          endedRef.current = true;
+          return;
+        }
         window.sessionStorage.setItem(`vellum_token_${id}`, token);
         void fetch(`/api/invites/verify?token=${encodeURIComponent(token)}`)
           .then(async (r) => {
@@ -355,6 +359,9 @@ export default function LiveRoomPage({
             }
           })
           .catch(() => {});
+      } else if (window.localStorage.getItem(`vellum_done_${id}`) === "1") {
+        setAlreadySubmitted(true);
+        endedRef.current = true;
       }
     } catch {
       // Ignore storage errors
@@ -576,12 +583,16 @@ export default function LiveRoomPage({
 
     let savedToken = "";
     try {
-      window.localStorage.setItem(`vellum_done_${id}`, "1");
       const sp = new URLSearchParams(window.location.search);
       savedToken =
         sp.get("token") ||
         window.sessionStorage.getItem(`vellum_token_${id}`) ||
         "";
+      if (savedToken) {
+        window.localStorage.setItem(`vellum_done_token_${savedToken}`, "1");
+      } else {
+        window.localStorage.setItem(`vellum_done_${id}`, "1");
+      }
     } catch {
       // Ignore storage error
     }

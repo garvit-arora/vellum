@@ -5,21 +5,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getKitById } from "@/lib/store";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
+import { saveInviteRecord, type InviteTokenRecord } from "@/lib/invite-store";
 
-const TOKENS_DIR = path.join(process.cwd(), ".data");
-const TOKENS_PATH = path.join(TOKENS_DIR, "invite-tokens.json");
-
-export interface InviteTokenRecord {
-  token: string;
-  kitId: string;
-  candidateName: string;
-  candidateEmail: string;
-  round: number;
-  createdAt: string;
-  expired?: boolean;
-  endedAt?: string;
-  endReason?: string;
-}
+export type { InviteTokenRecord };
 
 function getEnvValue(name: string): string {
   try {
@@ -34,20 +22,6 @@ function getEnvValue(name: string): string {
     // Fallback to process.env
   }
   return process.env[name]?.trim() ?? "";
-}
-
-function saveInviteToken(record: InviteTokenRecord) {
-  fs.mkdirSync(TOKENS_DIR, { recursive: true });
-  let list: InviteTokenRecord[] = [];
-  try {
-    list = JSON.parse(fs.readFileSync(TOKENS_PATH, "utf-8"));
-    if (!Array.isArray(list)) list = [];
-  } catch {
-    list = [];
-  }
-  list.unshift(record);
-  list = list.slice(0, 500);
-  fs.writeFileSync(TOKENS_PATH, JSON.stringify(list, null, 2), "utf-8");
 }
 
 const InviteSchema = z.object({
@@ -81,7 +55,7 @@ export async function POST(req: NextRequest) {
 
   // Unique token bound strictly to this candidate's email + kitId + round
   const token = `tok-${crypto.randomBytes(12).toString("hex")}`;
-  saveInviteToken({
+  await saveInviteRecord({
     token,
     kitId,
     candidateName: candidateName.trim(),

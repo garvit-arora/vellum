@@ -69,12 +69,15 @@ export default function CandidateOnboardingPage({
     const token = sp.get("token");
 
     try {
-      if (window.localStorage.getItem(`vellum_done_${id}`) === "1") {
+      if (token) {
+        if (window.localStorage.getItem(`vellum_done_token_${token}`) === "1") {
+          setLinkExpired(true);
+          return;
+        }
+        window.sessionStorage.setItem(`vellum_token_${id}`, token);
+      } else if (window.localStorage.getItem(`vellum_done_${id}`) === "1") {
         setLinkExpired(true);
         return;
-      }
-      if (token) {
-        window.sessionStorage.setItem(`vellum_token_${id}`, token);
       }
     } catch {
       // Ignore storage errors
@@ -253,7 +256,19 @@ export default function CandidateOnboardingPage({
     } catch {
       // Room still enforces fullscreen warnings
     }
-    router.push(`/room/${id}`);
+    let token = "";
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      token =
+        sp.get("token") ||
+        window.sessionStorage.getItem(`vellum_token_${id}`) ||
+        "";
+    } catch {
+      token = "";
+    }
+    router.push(
+      token ? `/room/${id}?token=${encodeURIComponent(token)}` : `/room/${id}`
+    );
   };
 
   const allReady = camReady && micReady && screenReady;
