@@ -3,9 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { z } from "zod";
 import {
+  getGoogleSheetCsvUrls,
   getWorkflowById,
   saveWorkflow,
-  toGoogleSheetCsvUrl,
 } from "@/lib/workflow-store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
 import { uploadResumeToFutureAgiKB } from "@/lib/future-agi-kb";
@@ -151,8 +151,8 @@ export async function POST(req: NextRequest) {
     }));
   } else {
     const rawUrl = parsed.data.sheetUrl || wf.sheetUrl || "";
-    const csvUrl = toGoogleSheetCsvUrl(rawUrl);
-    if (!csvUrl) {
+    const csvUrls = getGoogleSheetCsvUrls(rawUrl);
+    if (csvUrls.length === 0) {
       return NextResponse.json(
         {
           ok: false,
@@ -163,17 +163,36 @@ export async function POST(req: NextRequest) {
       );
     }
     try {
-      const fetchRes = await fetch(csvUrl, { cache: "no-store" });
-      if (!fetchRes.ok) {
+      let csvText = "";
+      let lastStatus = 0;
+      for (const csvUrl of csvUrls) {
+        const fetchRes = await fetch(csvUrl, {
+          cache: "no-store",
+          redirect: "follow",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; VellumBot/1.0; +https://vellum.local)",
+          },
+        });
+        lastStatus = fetchRes.status;
+        if (fetchRes.ok) {
+          const text = await fetchRes.text();
+          // Ensure Google didn't return an HTML sign-in page
+          if (text && !text.trimStart().startsWith("<!DOCTYPE html") && !text.trimStart().startsWith("<html")) {
+            csvText = text;
+            break;
+          }
+        }
+      }
+      if (!csvText) {
         return NextResponse.json(
           {
             ok: false,
-            error: `Could not read Google Sheet (HTTP ${fetchRes.status}). Make sure link sharing is set to "Anyone with the link can view".`,
+            error: `Could not read Google Sheet (HTTP ${lastStatus || 400}). Make sure the sheet is published to web (File → Share → Publish to web) or set to "Anyone with the link can view".`,
           },
           { status: 502 }
         );
       }
-      const csvText = await fetchRes.text();
       candidates = extractCandidatesFromCsv(csvText);
       sourceLabel = "Google Sheet (Live CSV)";
     } catch (err) {

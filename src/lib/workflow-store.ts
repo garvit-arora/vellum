@@ -107,19 +107,32 @@ export async function saveWorkflow(wf: WorkflowRecord): Promise<WorkflowRecord> 
 }
 
 /**
- * Converts a standard Google Sheets share URL into a direct CSV export URL:
- *   https://docs.google.com/spreadsheets/d/<ID>/edit#gid=<GID>
- *   -> https://docs.google.com/spreadsheets/d/<ID>/export?format=csv&gid=<GID>
+ * Builds candidate CSV download URLs for a Google Sheet link (handles Google Forms
+ * sheets, custom tabs/gids, and share links cleanly).
  */
-export function toGoogleSheetCsvUrl(inputUrl: string): string | null {
+export function getGoogleSheetCsvUrls(inputUrl: string): string[] {
   const trimmed = inputUrl.trim();
-  if (!trimmed) return null;
-  if (trimmed.includes("/export?format=csv") || trimmed.endsWith(".csv")) {
-    return trimmed;
+  if (!trimmed) return [];
+  if (trimmed.includes("/export?format=csv") || trimmed.includes("tqx=out:csv") || trimmed.endsWith(".csv")) {
+    return [trimmed];
   }
   const idMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  if (!idMatch) return null;
-  const gidMatch = trimmed.match(/gid=([0-9]+)/);
-  const gid = gidMatch ? gidMatch[1] : "0";
-  return `https://docs.google.com/spreadsheets/d/${idMatch[1]}/export?format=csv&gid=${gid}`;
+  if (!idMatch) return [];
+  const sheetId = idMatch[1];
+  const gidMatch = trimmed.match(/[?&#]gid=([0-9]+)/);
+  const gid = gidMatch ? gidMatch[1] : "";
+
+  const urls: string[] = [];
+  if (gid) {
+    urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&gid=${gid}`);
+    urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`);
+  }
+  urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv`);
+  urls.push(`https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`);
+  return Array.from(new Set(urls));
+}
+
+export function toGoogleSheetCsvUrl(inputUrl: string): string | null {
+  const list = getGoogleSheetCsvUrls(inputUrl);
+  return list[0] ?? null;
 }
