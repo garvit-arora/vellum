@@ -401,6 +401,13 @@ export default function CandidateOnboardingPage({
         </span>
       </header>
 
+      {/* Silently preload round transition videos while candidate fills onboarding */}
+      <div className="pointer-events-none fixed -left-[9999px] h-px w-px overflow-hidden opacity-0" aria-hidden="true">
+        {["/videos/DSA.mp4", "/videos/Coding.mp4", "/videos/systemdesign.mp4", "/videos/finalround.mp4"].map((src) => (
+          <video key={src} src={src} preload="auto" muted playsInline />
+        ))}
+      </div>
+
       <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-2xl flex-col items-center justify-center px-6 pb-20">
         {draftRestored && (
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-1.5 text-xs text-[#4B5563]">

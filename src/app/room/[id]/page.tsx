@@ -1116,7 +1116,7 @@ export default function LiveRoomPage({
 
     window.setTimeout(() => {
       if (mountedRef.current) setTransitionRound(null);
-    }, 1150);
+    }, 4200);
   };
 
   // Instant start: schedule opening on next tick so React StrictMode's throwaway mount never swallows it!
@@ -1887,102 +1887,55 @@ export default function LiveRoomPage({
         className="pointer-events-none fixed inset-x-0 bottom-0 z-0 h-40 w-full"
       />
 
-      {/* Animated Round Topic Screen using PageTransition + PageTransitionShared */}
+      {/* Full-bleed Video Round Transition: slide in from right → play → slide out left */}
       <AnimatePresence>
         {transitionRound !== null && (() => {
-          const roundTones = [
-            { bg: "bg-sky-50", accent: "bg-sky-600", pill: "bg-sky-100 text-sky-900", desc: "Share your journey, what excites you, and a project you owned." },
-            { bg: "bg-violet-50", accent: "bg-violet-600", pill: "bg-violet-100 text-violet-900", desc: "Solve a live problem together — think aloud and ask anytime." },
-            { bg: "bg-emerald-50", accent: "bg-emerald-600", pill: "bg-emerald-100 text-emerald-900", desc: "Sketch the high-level architecture on the whiteboard and trade offs." },
-            { bg: "bg-amber-50", accent: "bg-amber-600", pill: "bg-amber-100 text-amber-900", desc: "Deep-dive engineering judgment, reliability, and ownership." },
-          ];
-          const tone = roundTones[(activeRound.round - 1) % roundTones.length];
+          const rTitle = activeRound.title.toLowerCase();
+          const videoSrc =
+            activeRound.round === 4
+              ? "/videos/finalround.mp4"
+              : /system design|architecture|walkthrough|threat model/.test(rTitle)
+                ? "/videos/systemdesign.mp4"
+                : /python|applied|ai|sql|ui coding|secure|prompt|eval|api|incident|pr /.test(rTitle)
+                  ? "/videos/Coding.mp4"
+                  : /dsa|coding|problem solving/.test(rTitle)
+                    ? "/videos/DSA.mp4"
+                    : "/videos/Coding.mp4";
           return (
             <motion.div
-              key="round-transition-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-white/90 px-4 backdrop-blur-xl sm:px-6"
+              key={`round-video-${activeRound.round}`}
+              initial={{ x: "100%" }}
+              animate={{ x: "0%" }}
+              exit={{ x: "-100%" }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black"
             >
-              <div className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-[0_32px_90px_-24px_rgba(17,24,39,0.28)]">
-                {/* 4-round stepper header with shared sliding indicator */}
-                <nav className="flex items-center gap-1 border-b border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
-                  {roleRounds.map((r) => {
-                    const isCurrent = r.round === activeRound.round;
-                    const isDone = r.round < activeRound.round;
-                    return (
-                      <div
-                        key={r.round}
-                        className="relative flex flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-medium"
-                      >
-                        {isCurrent && (
-                          <PageTransitionShared
-                            name="round-active-tab"
-                            className="absolute inset-0 rounded-xl bg-[#111827]"
-                          />
-                        )}
-                        <span
-                          className={cn(
-                            "relative z-10 truncate transition-colors",
-                            isCurrent
-                              ? "text-white"
-                              : isDone
-                                ? "text-[#111827]"
-                                : "text-[#9CA3AF]"
-                          )}
-                        >
-                          0{r.round} · {r.title.split(" ")[0]}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </nav>
-
-                {/* Animated slide transition body */}
-                <PageTransition
-                  effect="slide"
-                  pageKey={activeRound.round}
-                  className={`relative flex min-h-[300px] flex-col justify-between p-8 sm:p-10 ${tone.bg}`}
-                >
-                  <PageTransitionShared
-                    name="round-accent-cover"
-                    className={`h-2 w-24 rounded-full ${tone.accent}`}
-                  />
-
-                  <div className="my-8 text-left">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span
-                        className={`inline-flex items-center rounded-full px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${tone.pill}`}
-                      >
-                        Round 0{activeRound.round} of 04
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 font-mono text-[11px] font-medium text-[#374151]">
-                        <Clock className="h-3 w-3" />
-                        8:00 max
-                      </span>
-                    </div>
-
-                    <h2 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#111827] sm:text-5xl">
-                      {activeRound.title}
-                    </h2>
-                    <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[#4B5563]">
-                      {tone.desc}
-                    </p>
-                  </div>
-
-                  {/* Animated progress sweep */}
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
-                    <motion.div
-                      initial={{ x: "-100%" }}
-                      animate={{ x: "0%" }}
-                      transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
-                      className={`h-full w-full rounded-full ${tone.accent}`}
-                    />
-                  </div>
-                </PageTransition>
-              </div>
+              <video
+                src={videoSrc}
+                autoPlay
+                muted
+                playsInline
+                preload="auto"
+                onEnded={() => {
+                  if (mountedRef.current) setTransitionRound(null);
+                }}
+                className="h-full w-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+              <motion.div
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ delay: 0.2, duration: 0.35 }}
+                className="pointer-events-none absolute bottom-12 left-8 right-8 text-left text-white sm:left-14"
+              >
+                <p className="font-mono text-xs font-medium uppercase tracking-widest text-white/75">
+                  Round 0{activeRound.round} of 04
+                </p>
+                <h2 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-6xl">
+                  {activeRound.title}
+                </h2>
+              </motion.div>
             </motion.div>
           );
         })()}
