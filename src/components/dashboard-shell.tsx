@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { VellumMark } from "@/components/monochrome-glyphs";
+import { FlowButton } from "@/components/ui/flow-button";
 import {
   BLUR_FADE_TRANSITION,
   BLUR_FADE_VARIANTS,
@@ -806,15 +807,12 @@ export function DashboardShell() {
                     </p>
                   </div>
 
-                  {/* Clean Full-Width Invite Button (opens Name + Email Resend modal) */}
-                  <button
-                    type="button"
+                  {/* FlowButton Invite Candidate trigger (opens Name + Email / Bulk modal) */}
+                  <FlowButton
+                    text="Invite Candidate"
                     onClick={() => openInviteModal(kit)}
-                    className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:border-[#111827] hover:bg-[#111827] hover:text-white"
-                  >
-                    <span>Invite Candidate</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                    className="mt-5 h-10 w-full"
+                  />
                 </motion.article>
               );
             })}
