@@ -112,22 +112,117 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const safeName = candidateName.replace(/[<>]/g, "");
+  const safeEmail = candidateEmail.replace(/[<>]/g, "");
+  const safeRole = kitRole.replace(/[<>]/g, "");
+  const safeTitle = kitTitle.replace(/[<>]/g, "");
+
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 32px; color: #191919; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px;">
-      <p style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #2383e2; font-weight: 600; margin: 0 0 8px;">Round ${round} Invitation</p>
-      <h1 style="font-size: 24px; line-height: 1.3; margin: 0 0 12px;">You have been accepted for Round ${round}</h1>
-      <p style="font-size: 15px; line-height: 1.6; color: #4b5563; margin: 0 0 20px;">
-        Hi ${candidateName},<br/><br/>
-        Congratulations! You have been selected for <strong>Round ${round}</strong> of the <strong>${kitRole}</strong> track (<strong>${kitTitle}</strong>). This invite link is uniquely bound to <strong>${candidateEmail}</strong>.
-      </p>
-      <a href="${inviteUrl}" style="display: inline-block; background: #2383e2; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: 15px;">
-        Join Interview Call →
-      </a>
-      <p style="font-size: 12px; color: #9ca3af; margin-top: 28px; word-break: break-all;">
-        Unique link: ${inviteUrl}
-      </p>
-    </div>
-  `;
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Round ${round} Interview Invitation</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f4f5; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; color:#111827;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f4f4f5; padding:40px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:20px; overflow:hidden;">
+            <!-- Header -->
+            <tr>
+              <td style="padding:28px 36px 20px; border-bottom:1px solid #f3f4f6;">
+                <span style="display:inline-block; background-color:#111827; color:#ffffff; font-size:11px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; padding:5px 12px; border-radius:999px;">
+                  Round ${round} Invitation
+                </span>
+              </td>
+            </tr>
+
+            <!-- Main Content -->
+            <tr>
+              <td style="padding:32px 36px 28px;">
+                <h1 style="margin:0 0 12px; font-size:26px; line-height:1.25; font-weight:700; letter-spacing:-0.02em; color:#111827;">
+                  You&rsquo;ve been invited to Round ${round}
+                </h1>
+                <p style="margin:0 0 22px; font-size:15px; line-height:1.65; color:#4b5563;">
+                  Hi ${safeName},<br /><br />
+                  Congratulations! You&rsquo;ve been shortlisted for the <strong>${safeRole}</strong> interview (<strong>${safeTitle}</strong>). This is a live, voice-first technical interview with up to four short rounds (max 8 minutes each).
+                </p>
+
+                <!-- Role Summary Card -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f9fafb; border:1px solid #e5e7eb; border-radius:12px; margin-bottom:24px;">
+                  <tr>
+                    <td style="padding:14px 18px; font-size:13px; line-height:1.6; color:#374151;">
+                      <strong style="color:#111827;">Role:</strong> ${safeRole}<br />
+                      <strong style="color:#111827;">Track:</strong> ${safeTitle}<br />
+                      <strong style="color:#111827;">Assigned Email:</strong> ${safeEmail}
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Primary CTA -->
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:28px;">
+                  <tr>
+                    <td align="center" style="border-radius:999px; background-color:#111827;">
+                      <a href="${inviteUrl}" style="display:inline-block; padding:14px 30px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:999px;">
+                        Join Round ${round} Interview &rarr;
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- 5 Mandatory Rules -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#fafafa; border:1px solid #e5e7eb; border-radius:14px;">
+                  <tr>
+                    <td style="padding:20px 22px;">
+                      <p style="margin:0 0 12px; font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#111827;">
+                        Important Interview Rules
+                      </p>
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13.5px; line-height:1.55; color:#374151;">
+                        <tr>
+                          <td valign="top" style="width:22px; padding-bottom:8px; font-weight:700; color:#111827;">1.</td>
+                          <td style="padding-bottom:8px;"><strong>Use a laptop or desktop</strong> with Chrome or Edge. Mobile phones and tablets are not supported.</td>
+                        </tr>
+                        <tr>
+                          <td valign="top" style="width:22px; padding-bottom:8px; font-weight:700; color:#111827;">2.</td>
+                          <td style="padding-bottom:8px;"><strong>Camera, microphone &amp; Entire Screen required.</strong> Choose <em>Entire Screen</em> when prompted (tabs or single windows are rejected).</td>
+                        </tr>
+                        <tr>
+                          <td valign="top" style="width:22px; padding-bottom:8px; font-weight:700; color:#111827;">3.</td>
+                          <td style="padding-bottom:8px;"><strong>Stay in fullscreen mode.</strong> Exiting fullscreen, switching tabs, or using multiple displays triggers warnings (auto-closes at 10 warnings).</td>
+                        </tr>
+                        <tr>
+                          <td valign="top" style="width:22px; padding-bottom:8px; font-weight:700; color:#111827;">4.</td>
+                          <td style="padding-bottom:8px;"><strong>No cheating or external help.</strong> Work independently, keep your eyes on the screen, and avoid phones or second devices.</td>
+                        </tr>
+                        <tr>
+                          <td valign="top" style="width:22px; font-weight:700; color:#111827;">5.</td>
+                          <td><strong>One-time personal link.</strong> This link is bound to your email only and permanently expires once the session ends or the window is closed.</td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- Footer -->
+            <tr>
+              <td style="padding:20px 36px 28px; border-top:1px solid #f3f4f6; font-size:12px; line-height:1.6; color:#9ca3af;">
+                If the button doesn&rsquo;t open, paste this link into your laptop browser:<br />
+                <a href="${inviteUrl}" style="color:#4b5563; word-break:break-all;">${inviteUrl}</a>
+                <p style="margin:14px 0 0; font-size:11px; color:#9ca3af;">
+                  Fair hiring notice: Evaluation is strictly evidence-based with zero demographic scoring.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
