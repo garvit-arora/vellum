@@ -20,6 +20,7 @@ import {
   Plus,
   Radio,
   Search,
+  Upload,
   UserCog,
   X,
 } from "lucide-react";
@@ -106,6 +107,17 @@ export function DashboardShell() {
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteSending, setInviteSending] = useState(false);
+  const [inviteMode, setInviteMode] = useState<"single" | "bulk">("single");
+  const [bulkParsing, setBulkParsing] = useState(false);
+  const [bulkCandidates, setBulkCandidates] = useState<
+    Array<{ name: string; email: string }>
+  >([]);
+  const [bulkFileName, setBulkFileName] = useState("");
+  const [bulkSummary, setBulkSummary] = useState<{
+    sent: number;
+    failed: number;
+    total: number;
+  } | null>(null);
   const [inviteFeedback, setInviteFeedback] = useState<{
     ok: boolean;
     message: string;
@@ -114,10 +126,88 @@ export function DashboardShell() {
 
   const openInviteModal = (kit: InterviewKit) => {
     setInviteKit(kit);
+    setInviteMode("single");
     setInviteName("");
     setInviteEmail("");
     setInviteFeedback(null);
     setCopiedKitId(null);
+    setBulkCandidates([]);
+    setBulkFileName("");
+    setBulkSummary(null);
+  };
+
+  const handleBulkFileUpload = async (file: File | null) => {
+    if (!file) return;
+    setBulkParsing(true);
+    setInviteFeedback(null);
+    setBulkSummary(null);
+    setBulkFileName(file.name);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/invites/bulk-parse", {
+        method: "POST",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setBulkCandidates([]);
+        setInviteFeedback({
+          ok: false,
+          message: data.error || "Could not extract candidates from file.",
+        });
+        return;
+      }
+      setBulkCandidates(data.candidates);
+      setInviteFeedback({
+        ok: true,
+        message: `Extracted ${data.count} unique candidate${data.count === 1 ? "" : "s"} (name & email only; extra columns discarded).`,
+      });
+    } catch {
+      setInviteFeedback({
+        ok: false,
+        message: "Connection error parsing candidate file.",
+      });
+    } finally {
+      setBulkParsing(false);
+    }
+  };
+
+  const handleSendBulkInvites = async () => {
+    if (!inviteKit || bulkCandidates.length === 0) return;
+    setInviteSending(true);
+    setInviteFeedback(null);
+    let sent = 0;
+    let failed = 0;
+    const total = bulkCandidates.length;
+    setBulkSummary({ sent: 0, failed: 0, total });
+
+    for (const c of bulkCandidates) {
+      try {
+        const res = await fetch("/api/invites/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kitId: inviteKit.id,
+            candidateName: c.name,
+            candidateEmail: c.email,
+            round: 1,
+            origin: window.location.origin,
+          }),
+        });
+        if (res.ok) sent++;
+        else failed++;
+      } catch {
+        failed++;
+      }
+      setBulkSummary({ sent, failed, total });
+    }
+
+    setInviteSending(false);
+    setInviteFeedback({
+      ok: sent > 0 && failed === 0,
+      message: `Sent ${sent}/${total} unique Round 1 invite emails${failed > 0 ? ` (${failed} failed)` : ""}.`,
+    });
   };
 
   const handleSendInvite = async (e: React.FormEvent) => {
@@ -774,33 +864,132 @@ export function DashboardShell() {
                 </button>
               </div>
 
-              <div className="mt-5 space-y-3.5">
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Candidate Name *
-                  </label>
-                  <input
-                    autoFocus
-                    required
-                    value={inviteName}
-                    onChange={(e) => setInviteName(e.target.value)}
-                    placeholder="e.g. Aarav Mehta"
-                    className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2383E2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2383E2]/20"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#374151]">
-                    Candidate Email *
-                  </label>
-                  <input
-                    required
-                    type="email"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="aarav@example.com"
-                    className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#2383E2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2383E2]/20"
-                  />
-                </div>
+              <div className="mt-5 flex rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInviteMode("single");
+                    setInviteFeedback(null);
+                  }}
+                  className={cn(
+                    "flex-1 rounded-lg py-1.5 transition-colors",
+                    inviteMode === "single"
+                      ? "bg-white text-[#111827] shadow-sm"
+                      : "text-[#6B7280] hover:text-[#111827]"
+                  )}
+                >
+                  Single Invite
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInviteMode("bulk");
+                    setInviteFeedback(null);
+                  }}
+                  className={cn(
+                    "flex-1 rounded-lg py-1.5 transition-colors",
+                    inviteMode === "bulk"
+                      ? "bg-white text-[#111827] shadow-sm"
+                      : "text-[#6B7280] hover:text-[#111827]"
+                  )}
+                >
+                  Bulk Upload (Excel / PDF)
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3.5">
+                {inviteMode === "single" ? (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-[#374151]">
+                        Candidate Name *
+                      </label>
+                      <input
+                        autoFocus
+                        required
+                        value={inviteName}
+                        onChange={(e) => setInviteName(e.target.value)}
+                        placeholder="e.g. Aarav Mehta"
+                        className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#374151]">
+                        Candidate Email *
+                      </label>
+                      <input
+                        required
+                        type="email"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="aarav@example.com"
+                        className="mt-1 h-11 w-full rounded-xl border border-[#D1D5DB] bg-[#FAFAFA] px-3.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#111827] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-4 py-6 text-center transition-colors hover:border-[#111827]">
+                      {bulkParsing ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-[#111827]" />
+                      ) : (
+                        <Upload className="h-5 w-5 text-[#6B7280]" />
+                      )}
+                      <p className="mt-2 text-xs font-medium text-[#111827]">
+                        {bulkFileName || "Upload Excel (.xlsx/.xls), CSV, or PDF"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
+                        Extracts only Name &amp; Email — ignores extra fields
+                      </p>
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv,.pdf,.txt"
+                        className="hidden"
+                        onChange={(e) =>
+                          void handleBulkFileUpload(e.target.files?.[0] ?? null)
+                        }
+                      />
+                    </label>
+
+                    {bulkCandidates.length > 0 && (
+                      <div className="max-h-36 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white">
+                        {bulkCandidates.map((c, idx) => (
+                          <div
+                            key={c.email}
+                            className="flex items-center justify-between border-b border-[#F3F4F6] px-3 py-2 text-xs last:border-b-0"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-[#111827]">
+                                {c.name}
+                              </p>
+                              <p className="truncate text-[11px] text-[#6B7280]">
+                                {c.email}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBulkCandidates((prev) =>
+                                  prev.filter((_, i) => i !== idx)
+                                )
+                              }
+                              className="ml-2 rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {bulkSummary && (
+                      <p className="font-mono text-[11px] text-[#6B7280]">
+                        Progress: {bulkSummary.sent}/{bulkSummary.total} sent
+                        {bulkSummary.failed > 0 ? ` · ${bulkSummary.failed} failed` : ""}
+                      </p>
+                    )}
+                  </>
+                )}
 
                 {inviteFeedback && (
                   <div
@@ -854,14 +1043,30 @@ export function DashboardShell() {
                   >
                     Close
                   </button>
-                  <button
-                    type="submit"
-                    disabled={inviteSending}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#2383E2] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1D70C2] disabled:opacity-60"
-                  >
-                    {inviteSending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span>Send Invite Mail</span>
-                  </button>
+                  {inviteMode === "single" ? (
+                    <button
+                      type="submit"
+                      disabled={inviteSending}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#111827] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#27272A] disabled:opacity-60"
+                    >
+                      {inviteSending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>Send Invite Mail</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={inviteSending || bulkParsing || bulkCandidates.length === 0}
+                      onClick={() => void handleSendBulkInvites()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#111827] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#27272A] disabled:opacity-50"
+                    >
+                      {inviteSending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>
+                        {inviteSending
+                          ? "Sending..."
+                          : `Send Bulk Invites (${bulkCandidates.length})`}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             </motion.form>
