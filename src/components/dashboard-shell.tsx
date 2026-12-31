@@ -23,6 +23,7 @@ import {
   Sparkles,
   LogOut,
   Upload,
+  Workflow,
   X,
 } from "lucide-react";
 import { VellumMark } from "@/components/monochrome-glyphs";
@@ -525,6 +526,14 @@ export function DashboardShell() {
               <Layers className="h-4 w-4" />
               <span>Backend &amp; Infra</span>
             </button>
+
+            <Link
+              href="/workflows"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+            >
+              <Workflow className="h-4 w-4" />
+              <span>Workflows</span>
+            </Link>
 
             <Link
               href="/signals"
