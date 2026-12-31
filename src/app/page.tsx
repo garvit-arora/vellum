@@ -342,6 +342,7 @@ export default function LandingPage() {
         window.localStorage.setItem("vellum_recruiter_onboarded", "1");
         window.localStorage.setItem("vellum_recruiter_email", cleanEmail);
         window.localStorage.setItem("vellum_recruiter_name", fullName);
+        window.localStorage.setItem("vellum_recruiter_company", companyName);
         window.localStorage.removeItem("vellum_recruiter_draft");
       } catch {
         // Ignore storage errors

@@ -67,6 +67,8 @@ function categoryBadgeStyle(category: KitCategory) {
 export function DashboardShell() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
+  const [recruiterName, setRecruiterName] = useState("Recruiter");
+  const [recruiterCompany, setRecruiterCompany] = useState("");
   const [kits, setKits] = useState<InterviewKit[]>(PHASE1_SHELL_KITS);
 
   // Protect dashboard: only accessible after work-email login & 1-time onboarding completion
@@ -79,6 +81,15 @@ export function DashboardShell() {
         router.replace("/?login=1");
         return;
       }
+      const savedName = window.localStorage.getItem("vellum_recruiter_name") || "";
+      const savedCompany =
+        window.localStorage.getItem("vellum_recruiter_company") || "";
+      const domain = email.split("@")[1]?.split(".")[0] || "";
+      const fallbackCompany = domain
+        ? domain.charAt(0).toUpperCase() + domain.slice(1)
+        : "Workspace";
+      setRecruiterName(savedName.trim() || email.split("@")[0] || "Recruiter");
+      setRecruiterCompany(savedCompany.trim() || fallbackCompany);
       setAuthChecked(true);
     } catch {
       router.replace("/?login=1");
@@ -563,6 +574,7 @@ export function DashboardShell() {
                 window.localStorage.removeItem("vellum_recruiter_onboarded");
                 window.localStorage.removeItem("vellum_recruiter_email");
                 window.localStorage.removeItem("vellum_recruiter_name");
+                window.localStorage.removeItem("vellum_recruiter_company");
                 window.localStorage.removeItem("vellum_recruiter_draft");
               } catch {
                 // Ignore storage errors
@@ -575,15 +587,28 @@ export function DashboardShell() {
             <span>Sign out</span>
           </button>
 
-          <div className="flex items-center gap-2.5 border-t border-[#F3F4F6] px-1 pt-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold text-white">
-              HR
+          <div className="flex min-w-0 items-center gap-2.5 border-t border-[#F3F4F6] px-1 pt-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold uppercase text-white">
+              {recruiterName
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((w) => w[0])
+                .join("") || "R"}
             </span>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium text-[#111827]">
-                Hiring Team
+            <div className="min-w-0 flex-1">
+              <p
+                title={recruiterName}
+                className="truncate whitespace-nowrap text-[13px] font-medium text-[#111827]"
+              >
+                {recruiterName}
               </p>
-              <p className="truncate text-[11px] text-[#6B7280]">Recruiter</p>
+              <p
+                title={recruiterCompany}
+                className="truncate whitespace-nowrap text-[11px] text-[#6B7280]"
+              >
+                {recruiterCompany}
+              </p>
             </div>
           </div>
         </div>
