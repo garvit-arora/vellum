@@ -43,6 +43,7 @@ import {
   X,
 } from "lucide-react";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
+import { FormPublishedDashboard } from "@/components/form-published-dashboard";
 import {
   defaultFormBlocks,
   type FormBlock,
@@ -285,8 +286,17 @@ export default function TallyStyleFormBuilderPage() {
   const [recruiterCompany, setRecruiterCompany] = useState("");
 
   const [forms, setForms] = useState<JobFormRecord[]>([]);
-  const [view, setView] = useState<"workspace" | "editor">("workspace");
+  const [view, setView] = useState<"workspace" | "editor" | "published">("workspace");
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [publishedForm, setPublishedForm] = useState<JobFormRecord | null>(null);
+
+  // Bottom-right "Create with AI" floating popup (matches Tally AI screenshot!)
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMessages, setAiMessages] = useState<
+    Array<{ role: "user" | "ai"; text: string }>
+  >([]);
   const [title, setTitle] = useState("Senior Backend Engineer");
   const [kitId, setKitId] = useState(EXPANDED_ROLE_KITS[0].id);
   const [autoSendInvite, setAutoSendInvite] = useState(true);
@@ -429,6 +439,60 @@ export default function TallyStyleFormBuilderPage() {
     setView("editor");
   };
 
+  const handleCreateWithAi = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const prompt = aiPrompt.trim();
+    if (!prompt || aiBusy) return;
+    setAiBusy(true);
+    setAiMessages((prev) => [...prev, { role: "user", text: prompt }]);
+    setAiPrompt("");
+    setView("editor");
+
+    try {
+      const res = await fetch("/api/forms/generate-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, roleName: selectedKit.role }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !Array.isArray(data.blocks)) {
+        setAiMessages((prev) => [
+          ...prev,
+          { role: "ai", text: data.error || "Could not generate form. Try again." },
+        ]);
+        return;
+      }
+
+      if (data.title) setTitle(data.title);
+      setBlocks([]);
+
+      // Visually stream each generated block onto the doc canvas one by one!
+      const incoming: FormBlock[] = data.blocks;
+      incoming.forEach((blk, idx) => {
+        window.setTimeout(() => {
+          setBlocks((prev) => [...prev, blk]);
+        }, idx * 180);
+      });
+
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          text:
+            data.summary ||
+            `Created "${data.title}" with ${incoming.length} blocks right on your canvas.`,
+        },
+      ]);
+    } catch {
+      setAiMessages((prev) => [
+        ...prev,
+        { role: "ai", text: "Connection error reaching AI form builder." },
+      ]);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const handlePublish = async () => {
     setSaving(true);
     setToast(null);
@@ -456,6 +520,7 @@ export default function TallyStyleFormBuilderPage() {
       if (res.ok && data.form) {
         const saved: JobFormRecord = data.form;
         setActiveId(saved.id);
+        setPublishedForm(saved);
         setForms((prev) =>
           prev.some((f) => f.id === saved.id)
             ? prev.map((f) => (f.id === saved.id ? saved : f))
@@ -469,6 +534,7 @@ export default function TallyStyleFormBuilderPage() {
         }
         setToast("Published & share link copied!");
         window.setTimeout(() => setToast(null), 3200);
+        setView("published");
       }
     } finally {
       setSaving(false);
@@ -1168,6 +1234,143 @@ export default function TallyStyleFormBuilderPage() {
         </>
         )}
       </div>
+
+      {/* Published Form Dashboard (replaces main area cleanly after Publish) */}
+      {view === "published" && publishedForm && (
+        <div className="fixed bottom-0 left-0 right-0 top-0 z-30 flex bg-white md:left-[248px]">
+          <FormPublishedDashboard
+            form={publishedForm}
+            onBackToWorkspace={() => {
+              setView("workspace");
+              setPublishedForm(null);
+            }}
+            onEdit={() => setView("editor")}
+            onToggleAutoInvite={async (nextVal) => {
+              setAutoSendInvite(nextVal);
+              const res = await fetch("/api/forms", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: publishedForm.id,
+                  headlinePrefix: publishedForm.headlinePrefix,
+                  headlineAccent: publishedForm.headlineAccent,
+                  kitId: publishedForm.kitId,
+                  roleName: publishedForm.roleName,
+                  companyName: publishedForm.companyName,
+                  description: publishedForm.description,
+                  autoSendInvite: nextVal,
+                  blocks: publishedForm.blocks,
+                }),
+              });
+              const d = await res.json().catch(() => null);
+              if (d?.form) {
+                setPublishedForm(d.form);
+                setForms((prev) =>
+                  prev.map((f) => (f.id === d.form.id ? d.form : f))
+                );
+              }
+            }}
+          />
+        </div>
+      )}
+
+      {/* Floating Bottom-Right "Create with AI" Button & Popup (matches Tally AI screenshot!) */}
+      {view === "editor" && !aiOpen && (
+        <button
+          type="button"
+          onClick={() => setAiOpen(true)}
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-medium text-[#111827] shadow-[0_8px_24px_-6px_rgba(17,24,39,0.18)] transition-transform hover:scale-[1.03]"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
+          <span>Create with AI</span>
+        </button>
+      )}
+
+      <AnimatePresence>
+        {view === "editor" && aiOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed bottom-5 right-5 z-50 flex h-[470px] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_24px_60px_-16px_rgba(17,24,39,0.28)]"
+          >
+            <div className="flex items-center justify-end px-4 pt-3">
+              <button
+                type="button"
+                onClick={() => setAiOpen(false)}
+                className="rounded-md p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col overflow-y-auto px-5 pb-3">
+              {aiMessages.length === 0 ? (
+                <div className="my-auto text-center">
+                  <Sparkles className="mx-auto h-7 w-7 text-[#111827]" />
+                  <h3 className="mt-3 font-display text-base font-semibold text-[#111827]">
+                    Welcome to Vellum AI
+                  </h3>
+                  <p className="mt-1 text-xs text-[#6B7280]">
+                    Describe the role or questions — I&apos;ll build the form live.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 py-2">
+                  {aiMessages.map((m, i) => (
+                    <div
+                      key={i}
+                      className={cn(
+                        "rounded-xl px-3 py-2 text-xs leading-relaxed",
+                        m.role === "user"
+                          ? "ml-8 bg-[#111827] text-white"
+                          : "mr-4 bg-[#F3F4F6] text-[#111827]"
+                      )}
+                    >
+                      {m.text}
+                    </div>
+                  ))}
+                  {aiBusy && (
+                    <div className="inline-flex items-center gap-2 rounded-xl bg-[#F3F4F6] px-3 py-2 text-xs text-[#6B7280]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563EB]" />
+                      <span>Building form blocks…</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateWithAi(e)}
+              className="m-3 rounded-xl border-2 border-[#2563EB]/40 bg-white p-2.5 focus-within:border-[#2563EB]"
+            >
+              <textarea
+                rows={2}
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleCreateWithAi();
+                  }
+                }}
+                placeholder="Ask Vellum AI..."
+                className="w-full bg-transparent text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+              />
+              <div className="mt-1 flex items-center justify-end">
+                <button
+                  type="submit"
+                  disabled={aiBusy || !aiPrompt.trim()}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2563EB] text-white transition-colors hover:bg-[#1D4ED8] disabled:opacity-40"
+                >
+                  <ArrowRight className="h-3.5 w-3.5 -rotate-90" />
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Tally-style 2-Column "/" Block Picker Modal */}
       <AnimatePresence>
