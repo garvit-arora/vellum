@@ -79,11 +79,45 @@ async function ensurePeopleStore(): Promise<PeopleStoreData> {
   return initial;
 }
 
+let _writeChain: Promise<void> = Promise.resolve();
+
+function enqueuePeopleWrite(task: () => Promise<void>): Promise<void> {
+  const next = _writeChain.then(task, task);
+  _writeChain = next.catch(() => {});
+  return next;
+}
+
 async function writePeopleStore(data: PeopleStoreData): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${PEOPLE_PATH}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf-8");
-  await fs.rename(tmp, PEOPLE_PATH);
+  await enqueuePeopleWrite(async () => {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    const tmp = `${PEOPLE_PATH}.${Date.now()}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf-8");
+    await fs.rename(tmp, PEOPLE_PATH);
+  });
+}
+
+export async function getCandidateForSession({
+  kitId,
+  candidateId,
+  candidateEmail,
+}: {
+  kitId: string;
+  candidateId?: string;
+  candidateEmail?: string;
+}): Promise<CandidateProfile | null> {
+  const store = await ensurePeopleStore();
+  if (candidateId) {
+    const exact = store.candidates.find((c) => c.candidateId === candidateId);
+    if (exact) return exact;
+  }
+  if (candidateEmail) {
+    const emailNorm = candidateEmail.trim().toLowerCase();
+    const byEmail = store.candidates.find(
+      (c) => c.kitId === kitId && c.email.trim().toLowerCase() === emailNorm
+    );
+    if (byEmail) return byEmail;
+  }
+  return store.candidates.find((c) => c.kitId === kitId) ?? null;
 }
 
 export async function saveCandidateProfile(

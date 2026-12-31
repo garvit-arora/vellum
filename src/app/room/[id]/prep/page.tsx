@@ -268,6 +268,22 @@ export default function CandidateOnboardingPage({
         setParseError(data.error || "Could not process resume.");
         return;
       }
+      try {
+        if (data?.profile?.candidateId) {
+          window.sessionStorage.setItem(
+            `vellum_cand_id_${id}`,
+            String(data.profile.candidateId)
+          );
+        }
+        if (email.trim()) {
+          window.sessionStorage.setItem(
+            `vellum_cand_email_${id}`,
+            email.trim().toLowerCase()
+          );
+        }
+      } catch {
+        // Ignore storage errors
+      }
       setResumeSaved(true);
       setStep(2);
     } catch {

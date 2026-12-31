@@ -3,7 +3,7 @@ import { z } from "zod";
 import { callAzureOpenAIText } from "@/lib/azure-openai";
 import {
   appendBehaviorEvent,
-  getLatestCandidateForKit,
+  getCandidateForSession,
 } from "@/lib/candidate-store";
 import { runHybridRagSearch } from "@/lib/hybrid-rag";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
@@ -19,6 +19,8 @@ import { getRoleBlueprint, getRoleSpecialization } from "@/lib/role-difficulty";
 const TurnSchema = z.object({
   kitId: z.string(),
   round: z.number().int().min(1).max(4).optional(),
+  candidateId: z.string().max(120).optional(),
+  candidateEmail: z.string().max(200).optional(),
   candidateMessage: z.string().max(4000).optional(),
   isOpening: z.boolean().optional(),
   codeSnippet: z.string().max(8000).optional(),
@@ -60,7 +62,11 @@ export async function POST(req: NextRequest) {
   const activeRound =
     blueprint.rounds.find((r) => r.round === (parsed.data.round ?? 1)) ??
     blueprint.rounds[0];
-  const candidate = await getLatestCandidateForKit(parsed.data.kitId);
+  const candidate = await getCandidateForSession({
+    kitId: parsed.data.kitId,
+    candidateId: parsed.data.candidateId,
+    candidateEmail: parsed.data.candidateEmail,
+  });
 
   // Pre-LLM deterministic guardrails (identity, end_interview, prompt injection, prompt exfil, score manipulation)
   if (!parsed.data.isOpening && parsed.data.candidateMessage?.trim()) {
@@ -165,12 +171,17 @@ export async function POST(req: NextRequest) {
     .map((h) => `${h.speaker === "ai" ? "Interviewer" : "Candidate"}: ${h.text}`)
     .join("\n");
 
+  const roleLabel = kit?.role || "Software Engineer";
   const userPrompt = parsed.data.isOpening
-    ? activeRound.round === 2
-      ? "Warmly welcome the candidate to the DSA round and ask ONLY whether they are more comfortable starting with a Medium or Hard algorithmic problem."
-      : candidate
-        ? `Greet ${candidate.name.split(" ")[0]} warmly in one sentence and ask ONE short, friendly question based on their ${activeRound.title} round.`
-        : `Greet the candidate warmly in one sentence and ask ONE short opening question for Round ${activeRound.round} (${activeRound.title}).`
+    ? activeRound.round === 1
+      ? candidate
+        ? `Greet ${candidate.name.split(" ")[0]} warmly in one sentence and ask ONLY what made them apply for the ${roleLabel} role and to briefly share their story.`
+        : `Greet the candidate warmly in one sentence and ask ONLY what made them apply for the ${roleLabel} role and to briefly share their story.`
+      : activeRound.round === 2 && blueprint.allowedTools.includes("code")
+        ? `Warmly welcome the candidate to the ${activeRound.title} round for the ${roleLabel} role and ask whether they prefer Easy, Medium, or Hard.`
+        : candidate
+          ? `Greet ${candidate.name.split(" ")[0]} warmly in one sentence and ask ONE short, sharp opening question for the ${activeRound.title} round (${roleLabel}).`
+          : `Greet the candidate warmly in one sentence and ask ONE short opening question for Round ${activeRound.round} (${activeRound.title}) for the ${roleLabel} role.`
     : [
         transcript ? `Recent Transcript:\n${transcript}` : "",
         `Candidate just said: ${(parsed.data.candidateMessage ?? "").slice(0, 4000)}`,

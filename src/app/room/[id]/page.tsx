@@ -1037,6 +1037,16 @@ export default function LiveRoomPage({
     try {
       const ctrl = new AbortController();
       const timeoutId = window.setTimeout(() => ctrl.abort(), 9000);
+      let storedCandId: string | undefined;
+      let storedCandEmail: string | undefined;
+      try {
+        storedCandId =
+          window.sessionStorage.getItem(`vellum_cand_id_${id}`) || undefined;
+        storedCandEmail =
+          window.sessionStorage.getItem(`vellum_cand_email_${id}`) || undefined;
+      } catch {
+        // Ignore storage errors
+      }
       const res = await fetch("/api/interview/turn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1044,6 +1054,8 @@ export default function LiveRoomPage({
         body: JSON.stringify({
           kitId: id,
           round: roundToUse,
+          candidateId: storedCandId,
+          candidateEmail: storedCandEmail,
           isOpening: isOpening ?? false,
           candidateMessage,
           codeSnippet: activeDrawer === "code" ? code : undefined,

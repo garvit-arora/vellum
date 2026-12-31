@@ -76,9 +76,9 @@ export function getRoleSpecialization(
         "Basic debugging & time/space trade-offs",
       ],
       questionPromptDirective:
-        "ROLE SPECIALIZATION (INTERN / JUNIOR): Generate clear, fair Easy or Medium problems focused on core fundamentals, clean code structure, and obvious real-world scenarios. Avoid trick math or obscure algorithms.",
+        "ROLE SPECIALIZATION (INTERN / JUNIOR): Generate solid, engaging Easy–Medium problems (NOT trivial one-liners like FizzBuzz or basic array sum, and NOT obscure competitive math). Require real decomposition, 2+ clean edge cases, and awareness of time/space complexity.",
       interviewerPromptDirective:
-        "ROLE SPECIALIZATION (INTERN / JUNIOR): Be warm and encouraging. Start with Easy or Medium problems. If the candidate gets stuck or says they don't know, you may switch to a quick MCQ check with [TOOL:open_mcq] to help them build confidence.",
+        "ROLE SPECIALIZATION (INTERN / JUNIOR): Be warm and encouraging, but still test real engineering thinking (avoid overly trivial questions). Start with solid Easy–Medium problems with meaningful edge cases. Only switch to an MCQ check with [TOOL:open_mcq] if they genuinely get stuck.",
     };
   }
 
@@ -107,7 +107,7 @@ export function getRoleSpecialization(
       track: "senior_systems",
       isSenior: true,
       allowMcqFallback: false,
-      dsaDifficulty: "Medium–Hard",
+      dsaDifficulty: "Hard",
       domainDepth: "Very Hard / Research-Grade",
       focusAreas: [
         "Distributed consensus, split-brain & backpressure",
@@ -116,9 +116,9 @@ export function getRoleSpecialization(
         "Organizational leverage & pragmatic architecture",
       ],
       questionPromptDirective:
-        "ROLE SPECIALIZATION (SENIOR / STAFF): Generate rigorous Medium–Hard problems grounded in production failure modes, subtle concurrency/consistency bugs, and strict scale constraints. Do NOT dumb down the problem.",
+        "ROLE SPECIALIZATION (SENIOR / STAFF): Generate rigorous HARD problems grounded in production failure modes, subtle concurrency/consistency bugs, tight latency/memory budgets, and strict scale constraints. Do NOT simplify the problem.",
       interviewerPromptDirective:
-        "ROLE SPECIALIZATION (SENIOR / STAFF): NEVER offer MCQs or simplify into multiple-choice hints for senior candidates. Probe deeply into production trade-offs, failure modes, ambiguity, and operational maturity.",
+        "ROLE SPECIALIZATION (SENIOR / STAFF): Hold a HIGH bar. NEVER offer MCQs or dumb down questions into hints for senior candidates. Probe deeply into production trade-offs, failure modes, ambiguity, edge cases, and operational maturity.",
     };
   }
 
