@@ -42,7 +42,7 @@ import {
   BLUR_FADE_VARIANTS,
 } from "@/components/motion-primitives";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
-import { getRoleBlueprint } from "@/lib/role-difficulty";
+import { getRoleBlueprint, getRoundTransitionVideo } from "@/lib/role-difficulty";
 import { detectEndInterviewIntent } from "@/lib/interview-guardrails";
 import {
   PHASE1_SHELL_KITS,
@@ -1890,17 +1890,7 @@ export default function LiveRoomPage({
       {/* Full-bleed Video Round Transition: slide in from right → play → slide out left */}
       <AnimatePresence>
         {transitionRound !== null && (() => {
-          const rTitle = activeRound.title.toLowerCase();
-          const videoSrc =
-            activeRound.round === 4
-              ? "/videos/finalround.mp4"
-              : /system design|architecture|walkthrough|threat model/.test(rTitle)
-                ? "/videos/systemdesign.mp4"
-                : /python|applied|ai|sql|ui coding|secure|prompt|eval|api|incident|pr /.test(rTitle)
-                  ? "/videos/Coding.mp4"
-                  : /dsa|coding|problem solving/.test(rTitle)
-                    ? "/videos/DSA.mp4"
-                    : "/videos/Coding.mp4";
+          const videoSrc = getRoundTransitionVideo(activeRound.round, activeRound.title);
           return (
             <motion.div
               key={`round-video-${activeRound.round}`}

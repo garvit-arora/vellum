@@ -17,6 +17,8 @@ import {
 } from "@/components/motion-primitives";
 import SignalOrb, { type SignalOrbState } from "@/components/SignalOrb";
 import { InterviewExpiredView } from "@/components/interview-expired-view";
+import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
+import { getRoleBlueprint, getRoundTransitionVideo } from "@/lib/role-difficulty";
 import { cn } from "@/lib/utils";
 
 export default function CandidateOnboardingPage({
@@ -401,9 +403,18 @@ export default function CandidateOnboardingPage({
         </span>
       </header>
 
-      {/* Silently preload round transition videos while candidate fills onboarding */}
+      {/* Silently preload ONLY this role's exact round transition videos while candidate fills onboarding */}
       <div className="pointer-events-none fixed -left-[9999px] h-px w-px overflow-hidden opacity-0" aria-hidden="true">
-        {["/videos/DSA.mp4", "/videos/Coding.mp4", "/videos/systemdesign.mp4", "/videos/finalround.mp4"].map((src) => (
+        {Array.from(
+          new Set(
+            getRoleBlueprint(
+              EXPANDED_ROLE_KITS.find((k) => k.id === id)?.role ?? "Software Engineer",
+              EXPANDED_ROLE_KITS.find((k) => k.id === id)?.category
+            )
+              .rounds.slice(1)
+              .map((r) => getRoundTransitionVideo(r.round, r.title))
+          )
+        ).map((src) => (
           <video key={src} src={src} preload="auto" muted playsInline />
         ))}
       </div>

@@ -628,3 +628,25 @@ export function getRoleBlueprint(
     ],
   };
 }
+
+/**
+ * Maps any interview round number + title to its exact preloaded transition video
+ * stored in /public/videos/.
+ */
+export function getRoundTransitionVideo(round: number, title: string): string {
+  if (round === 4) return "/videos/finalround.mp4";
+  const t = title.toLowerCase();
+  if (/sql|funnel/.test(t)) return "/videos/sql.mp4";
+  if (/incident|triage/.test(t)) return "/videos/incident-triage.mp4";
+  if (/pr\s*(diff|security)|audit/.test(t)) return "/videos/prdiff.mp4";
+  if (/product\s*case|case\s*canvas/.test(t)) return "/videos/productcase.mp4";
+  if (/prompt|eval\s*arena/.test(t)) return "/videos/prompt-arena.mp4";
+  if (/api|contract\s*review/.test(t)) return "/videos/api-review.mp4";
+  if (/system\s*design|architecture|walkthrough|threat\s*model/.test(t)) {
+    return "/videos/systemdesign.mp4";
+  }
+  if (/\bdsa\b|coding\s*&\s*problem\s*solving/.test(t)) {
+    return "/videos/DSA.mp4";
+  }
+  return "/videos/coding.mp4";
+}
