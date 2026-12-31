@@ -195,6 +195,8 @@ export default function LiveRoomPage({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [wbData, setWbData] = useState<any>(null);
   const [wbLoading, setWbLoading] = useState(false);
+  const [fsCountdown, setFsCountdown] = useState<number | null>(null);
+  const fsCountdownActiveRef = useRef(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [turnError, setTurnError] = useState<string | null>(null);
 
@@ -716,14 +718,37 @@ export default function LiveRoomPage({
     });
   };
 
-  // Enhanced proctoring: fullscreen exit, tab switch, multi-display, phone look-down / occlusion
+  // Enhanced proctoring: fullscreen exit (with 15s red countdown), tab switch, multi-display, phone look-down / occlusion
   useEffect(() => {
     if (interviewEnded || alreadySubmitted) return;
-    const onFs = () => {
-      if (!document.fullscreenElement) {
-        issueWarning("warning_fullscreen", "Exited fullscreen mode.");
+
+    const triggerFsCountdown = () => {
+      if (endedRef.current) return;
+      if (!fsCountdownActiveRef.current) {
+        fsCountdownActiveRef.current = true;
+        setFsCountdown(15);
+        issueWarning("warning_fullscreen", "Exited fullscreen mode. Return within 15 seconds.");
       }
     };
+
+    const clearFsCountdown = () => {
+      fsCountdownActiveRef.current = false;
+      setFsCountdown(null);
+    };
+
+    const onFs = () => {
+      const inFs = Boolean(
+        document.fullscreenElement ||
+          (document as Document & { webkitFullscreenElement?: Element | null })
+            .webkitFullscreenElement
+      );
+      if (!inFs) {
+        triggerFsCountdown();
+      } else {
+        clearFsCountdown();
+      }
+    };
+
     const onVis = () => {
       if (document.hidden) {
         issueWarning("warning_tab_switch", "Switched away from interview tab.");
@@ -733,6 +758,16 @@ export default function LiveRoomPage({
       issueWarning("warning_tab_switch", "Interview window lost focus.");
     };
 
+    // Immediate initial check in case interview opened outside fullscreen
+    const initInFs = Boolean(
+      document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null })
+          .webkitFullscreenElement
+    );
+    if (!initInFs) {
+      triggerFsCountdown();
+    }
+
     const canvas = document.createElement("canvas");
     canvas.width = 64;
     canvas.height = 48;
@@ -740,6 +775,18 @@ export default function LiveRoomPage({
 
     const interval = window.setInterval(() => {
       if (endedRef.current) return;
+      // Heartbeat fullscreen check (catches missed browser events)
+      const inFs = Boolean(
+        document.fullscreenElement ||
+          (document as Document & { webkitFullscreenElement?: Element | null })
+            .webkitFullscreenElement
+      );
+      if (!inFs) {
+        triggerFsCountdown();
+      } else if (fsCountdownActiveRef.current) {
+        clearFsCountdown();
+      }
+
       const s = window.screen as Screen & { isExtended?: boolean };
       if (s && s.isExtended === true) {
         issueWarning("warning_multi_display", "Multiple displays detected.");
@@ -777,7 +824,7 @@ export default function LiveRoomPage({
         ) {
           issueWarning(
             "warning_off_screen",
-            "Possible gaze/phone distraction detected — keep eyes on screen."
+            "Possible gaze or phone distraction detected. Keep eyes on screen."
           );
         }
         prevUpperLumRef.current = avgUpper;
@@ -785,17 +832,35 @@ export default function LiveRoomPage({
     }, 3500);
 
     document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
 
     return () => {
       window.clearInterval(interval);
       document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("webkitfullscreenchange", onFs);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("blur", onBlur);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interviewEnded, alreadySubmitted, camOn]);
+
+  // 15 -> 0 second red countdown while outside fullscreen; auto-ends interview at 0
+  useEffect(() => {
+    if (fsCountdown === null || interviewEnded || alreadySubmitted) return;
+    if (fsCountdown <= 0) {
+      fsCountdownActiveRef.current = false;
+      setFsCountdown(null);
+      void finishInterview(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setFsCountdown((prev) => (prev === null ? null : prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fsCountdown, interviewEnded, alreadySubmitted]);
 
   const fetchNewQuestion = async (note?: string) => {
     setLoadingQuestion(true);
@@ -1371,6 +1436,50 @@ export default function LiveRoomPage({
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#FFFFFF] text-[#191919]">
+      {/* Urgent Red 15-Second Fullscreen Exit Countdown Overlay */}
+      <AnimatePresence>
+        {fsCountdown !== null && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 px-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              className="w-full max-w-md rounded-2xl border border-[#FCA5A5] bg-white p-8 text-center shadow-2xl"
+            >
+              <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[#DC2626]">
+                Fullscreen Required
+              </p>
+              <div className="mt-3 font-mono text-6xl font-bold tabular-nums text-[#DC2626]">
+                {fsCountdown}
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-[#374151]">
+                Return to fullscreen within <strong className="text-[#DC2626]">{fsCountdown}s</strong> or your interview will be ended and submitted automatically.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await document.documentElement.requestFullscreen?.();
+                    fsCountdownActiveRef.current = false;
+                    setFsCountdown(null);
+                  } catch {
+                    // User can press F11 or click again
+                  }
+                }}
+                className="mt-6 w-full rounded-xl bg-[#DC2626] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#B91C1C]"
+              >
+                Return to Fullscreen
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Top Bar */}
       <header className="relative z-20 flex h-16 items-center justify-between px-6">
         <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-[#374151]">
