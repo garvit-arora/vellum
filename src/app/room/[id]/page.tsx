@@ -25,6 +25,7 @@ import {
 import BlurText from "@/components/BlurText";
 import ShinyText from "@/components/ShinyText";
 import { ExcalidrawPane, type BoardSummary } from "@/components/excalidraw-pane";
+import { McqDrawer, type McqItem } from "@/components/mcq-drawer";
 import { InterviewExpiredView } from "@/components/interview-expired-view";
 import SignalOrb, { type SignalOrbState } from "@/components/SignalOrb";
 import {
@@ -80,7 +81,7 @@ const MonacoEditor = dynamic(
   }
 );
 
-type ActiveDrawer = "none" | "code" | "whiteboard" | "settings";
+type ActiveDrawer = "none" | "code" | "whiteboard" | "settings" | "mcq";
 
 function formatElapsed(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds);
@@ -181,6 +182,8 @@ export default function LiveRoomPage({
   const [camOn, setCamOn] = useState(false);
   const [status, setStatus] = useState<AgentStatus>("Thinking");
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
+  const [mcqItems, setMcqItems] = useState<McqItem[]>([]);
+  const [mcqLoading, setMcqLoading] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [turnError, setTurnError] = useState<string | null>(null);
 
@@ -786,7 +789,11 @@ export default function LiveRoomPage({
     setSandboxError(null);
     try {
       const difficulty =
-        note && /\bhard\b/i.test(note) ? "hard" : "medium";
+        note && /\bhard\b/i.test(note)
+          ? "hard"
+          : note && /\beasy\b/i.test(note)
+            ? "easy"
+            : "medium";
       const res = await fetch("/api/questions/next", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -816,6 +823,29 @@ export default function LiveRoomPage({
     }
   };
 
+  const openMcqFallback = async (topic?: string) => {
+    setActiveDrawer("mcq");
+    setMcqLoading(true);
+    setMcqItems([]);
+    try {
+      const res = await fetch("/api/questions/mcq", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role: kit?.role ?? "Software Engineer",
+          category: kit?.category,
+          topic,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.questions)) {
+        setMcqItems(data.questions);
+      }
+    } finally {
+      if (mountedRef.current) setMcqLoading(false);
+    }
+  };
+
   const executeToolActions = (actions?: string[], note?: string): boolean => {
     let advancedRound = false;
     if (!actions || actions.length === 0) return false;
@@ -826,6 +856,10 @@ export default function LiveRoomPage({
       }
       if (act === "new_question") {
         void fetchNewQuestion(note);
+        continue;
+      }
+      if (act === "open_mcq") {
+        void openMcqFallback(note);
         continue;
       }
       if (act === "read_board") {
@@ -1925,7 +1959,9 @@ export default function LiveRoomPage({
 
       {/* Whiteboard & Polished Settings Drawer */}
       <AnimatePresence>
-        {(activeDrawer === "whiteboard" || activeDrawer === "settings") && (
+        {(activeDrawer === "whiteboard" ||
+          activeDrawer === "settings" ||
+          activeDrawer === "mcq") && (
           <motion.aside
             initial={BLUR_FADE_VARIANTS.initial}
             animate={BLUR_FADE_VARIANTS.animate}
@@ -1935,12 +1971,18 @@ export default function LiveRoomPage({
               "fixed bottom-24 right-4 top-16 z-30 flex flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl",
               activeDrawer === "whiteboard"
                 ? "w-[calc(100vw-2rem)] max-w-4xl"
-                : "w-[calc(100vw-2rem)] max-w-sm"
+                : activeDrawer === "mcq"
+                  ? "w-[calc(100vw-2rem)] max-w-2xl"
+                  : "w-[calc(100vw-2rem)] max-w-sm"
             )}
           >
             <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-[#F7F6F3] px-4">
               <span className="text-xs font-semibold text-[#191919]">
-                {activeDrawer === "whiteboard" ? "Whiteboard" : "Settings"}
+                {activeDrawer === "whiteboard"
+                  ? "Whiteboard"
+                  : activeDrawer === "mcq"
+                    ? "Quick Concept Check"
+                    : "Settings"}
               </span>
               <button
                 type="button"
@@ -1957,6 +1999,22 @@ export default function LiveRoomPage({
                   onBoardChange={setBoardSummary}
                   onAnalyzeBoard={handleEvaluateBoard}
                   analyzing={analyzingBoard}
+                />
+              </div>
+            )}
+
+            {activeDrawer === "mcq" && (
+              <div className="min-h-0 flex-1">
+                <McqDrawer
+                  role={kit?.role ?? "Software Engineer"}
+                  questions={mcqItems}
+                  loading={mcqLoading}
+                  onClose={() => setActiveDrawer("none")}
+                  onComplete={(score, total) => {
+                    void askAi({
+                      candidateMessage: `I completed the quick MCQ concept check and scored ${score} out of ${total}. Let's continue.`,
+                    });
+                  }}
                 />
               </div>
             )}

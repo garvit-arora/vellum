@@ -101,9 +101,9 @@ export const INTERVIEW_ROUNDS = [
     textColor: "#5b21b6",
     maxSeconds: 480,
     openingLine:
-      "Welcome to the DSA round! Are you more comfortable starting with a Medium or a Hard coding problem? And remember, anytime you need help or want to check your approach, just let me know.",
+      "Welcome to the coding round! Are you more comfortable starting with an Easy, Medium, or Hard problem? Anytime you need help or want to check your approach, just let me know.",
     instruction:
-      "FIRST ask if they prefer Medium or Hard. For AI/ML/Data roles, ask a practical Python/Pandas/data-pipeline coding problem. For other roles, ask a novel DSA problem. Open the code editor with [TOOL:open_code].",
+      "FIRST ask if they prefer Easy, Medium, or Hard. For AI/ML/Data roles, keep DSA easy to medium (practical Python/Pandas/pipeline) while pushing hard on AI concepts. For other roles, ask a novel DSA problem. Open the code editor with [TOOL:open_code].",
   },
   {
     round: 3,

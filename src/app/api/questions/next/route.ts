@@ -6,10 +6,11 @@ import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import { getKitById } from "@/lib/store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
 import { buildAdaptiveQuestionGuidance } from "@/lib/learning-loop";
+import { getRoleSpecialization } from "@/lib/role-difficulty";
 
 const NextQuestionSchema = z.object({
   kitId: z.string().min(1),
-  difficulty: z.enum(["medium", "hard"]).optional(),
+  difficulty: z.enum(["easy", "medium", "hard"]).optional(),
   excludeTitles: z.array(z.string()).optional(),
   excludeCfIds: z.array(z.string()).optional(),
   requestNote: z.string().max(400).optional(),
@@ -69,13 +70,14 @@ export async function POST(req: NextRequest) {
   const bank = EXPANDED_ROLE_KITS.find((k) => k.id === kitId);
   const role = stored?.role || bank?.role || "Software Engineer";
   const category = stored?.category || bank?.category || "DSA";
-  const isAiRole = /\b(ai|ml|data|inference|search|observability|rag)\b/i.test(
-    `${role} ${stored?.title || bank?.title || ""}`
-  );
+  const spec = getRoleSpecialization(role, category);
+  const isAiRole = spec.track === "ai_ml";
+  const effectiveCfDifficulty: "medium" | "hard" =
+    difficulty === "hard" && !isAiRole ? "hard" : "medium";
 
   // Pull 2 live/archived Codeforces problems + Future AGI closed-loop adaptive calibration!
   const [cfPair, adaptive] = await Promise.all([
-    pickCodeforcesPair(excludeCfIds, difficulty),
+    pickCodeforcesPair(excludeCfIds, effectiveCfDifficulty),
     buildAdaptiveQuestionGuidance(role),
   ]);
   const combinedExcludeTitles = Array.from(
@@ -83,13 +85,14 @@ export async function POST(req: NextRequest) {
   );
 
   const systemPrompt = isAiRole
-    ? `You are a Principal AI & Data Systems interviewer designing a brand-new, detailed, realistic coding challenge.
+    ? `You are a Principal AI & Data Systems interviewer designing a brand-new, realistic coding challenge.
+${spec.questionPromptDirective}
 Return STRICT JSON matching this exact schema:
 {
-  "badge": "Python · Pandas" (or relevant short tag),
-  "difficulty": "Medium" or "Hard",
+  "badge": "Python · AI & Data" (or relevant short tag),
+  "difficulty": "${difficulty === "easy" ? "Easy" : difficulty === "hard" ? "Hard" : "Medium"}",
   "title": "Concise compelling title (different from excluded titles)",
-  "prompt": "A thorough, detailed 2-3 paragraph problem statement describing the real-world production context, exact input DataFrame/schema, required transformations, edge cases, and expected output format. Make it clear and substantial like a real LeetCode/Codeforces production problem.",
+  "prompt": "A thorough, detailed 2-3 paragraph problem statement. Keep the coding/data-structure mechanics EASY to MEDIUM (clean Python/Pandas/vector/pipeline logic), while embedding VERY HARD real-world AI engineering judgment (hallucination checks, RAG retrieval skew, eval metrics, KV-cache/latency budgets, or edge cases).",
   "constraints": ["3 to 4 concrete constraints"],
   "examples": [
     { "input": "clear input example", "output": "clear output example", "explanation": "brief step-by-step explanation" },
@@ -98,6 +101,7 @@ Return STRICT JSON matching this exact schema:
   "starterCode": "def solve(df):\\n    # Your implementation\\n    pass"
 }`
     : `You are a Staff Algorithms interviewer blending Codeforces algorithmic depth with LeetCode clarity.
+${spec.questionPromptDirective}
 Fuse the core algorithmic ideas from these two real Codeforces problems into a COMPLETELY NEW, original engineering interview problem (never copy them verbatim):
 1) ${cfPair[0]?.name} (${cfPair[0]?.id}, rating ${cfPair[0]?.rating}, tags: ${cfPair[0]?.tags.join(", ")})
 2) ${cfPair[1]?.name} (${cfPair[1]?.id}, rating ${cfPair[1]?.rating}, tags: ${cfPair[1]?.tags.join(", ")})
@@ -105,7 +109,7 @@ Fuse the core algorithmic ideas from these two real Codeforces problems into a C
 Return STRICT JSON matching this exact schema:
 {
   "badge": "${category} · Codeforces Mix",
-  "difficulty": "${difficulty === "hard" ? "Hard" : "Medium"}",
+  "difficulty": "${difficulty === "easy" ? "Easy" : difficulty === "hard" ? "Hard" : "Medium"}",
   "title": "Original problem title (must NOT match any excluded title)",
   "prompt": "A thorough, detailed 2-3 paragraph problem statement with real-world context, exact function signature requirements, edge cases, and clear goals (longer and richer than a one-liner).",
   "constraints": ["3 to 5 strict constraints with Big-O target"],
