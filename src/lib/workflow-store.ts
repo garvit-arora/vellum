@@ -17,6 +17,8 @@ export interface WorkflowRunLog {
   sampleEmails: string[];
 }
 
+export type ScheduleUnit = "hours" | "days" | "weeks" | "months";
+
 export interface WorkflowRecord {
   id: string;
   name: string;
@@ -25,11 +27,29 @@ export interface WorkflowRecord {
   roleTitle: string;
   sourceType: "google_sheet" | "excel_csv";
   sheetUrl?: string;
+  scheduleValue?: number;
+  scheduleUnit?: ScheduleUnit;
+  nextRunAt?: string;
   lastSyncedAt?: string;
   sentEmails: string[];
   runs: WorkflowRunLog[];
   createdAt: string;
   updatedAt: string;
+}
+
+export function computeNextRunAt(
+  value = 1,
+  unit: ScheduleUnit = "hours",
+  fromMs = Date.now()
+): string {
+  const safeVal = Math.max(1, Math.min(365, Math.round(value)));
+  const unitMs: Record<ScheduleUnit, number> = {
+    hours: 3_600_000,
+    days: 86_400_000,
+    weeks: 7 * 86_400_000,
+    months: 30 * 86_400_000,
+  };
+  return new Date(fromMs + safeVal * unitMs[unit]).toISOString();
 }
 
 function readLocal(): WorkflowRecord[] {

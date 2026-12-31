@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { listWorkflows, saveWorkflow, type WorkflowRecord } from "@/lib/workflow-store";
+import {
+  computeNextRunAt,
+  listWorkflows,
+  saveWorkflow,
+  type WorkflowRecord,
+} from "@/lib/workflow-store";
 
 const SaveSchema = z.object({
   id: z.string().optional(),
@@ -11,6 +16,8 @@ const SaveSchema = z.object({
   roleTitle: z.string().min(1),
   sourceType: z.enum(["google_sheet", "excel_csv"]),
   sheetUrl: z.string().max(600).optional(),
+  scheduleValue: z.number().int().min(1).max(365).optional(),
+  scheduleUnit: z.enum(["hours", "days", "weeks", "months"]).optional(),
 });
 
 export async function GET() {
@@ -33,14 +40,21 @@ export async function POST(req: NextRequest) {
     : undefined;
 
   const now = new Date().toISOString();
+  const scheduleValue = parsed.data.scheduleValue ?? existing?.scheduleValue ?? 1;
+  const scheduleUnit = parsed.data.scheduleUnit ?? existing?.scheduleUnit ?? "hours";
+  const isActive = parsed.data.active ?? existing?.active ?? false;
+
   const record: WorkflowRecord = {
     id: existing?.id || `wf-${crypto.randomBytes(4).toString("hex")}`,
     name: parsed.data.name.trim(),
-    active: parsed.data.active ?? existing?.active ?? false,
+    active: isActive,
     kitId: parsed.data.kitId,
     roleTitle: parsed.data.roleTitle,
     sourceType: parsed.data.sourceType,
     sheetUrl: parsed.data.sheetUrl?.trim() || "",
+    scheduleValue,
+    scheduleUnit,
+    nextRunAt: isActive ? computeNextRunAt(scheduleValue, scheduleUnit) : undefined,
     lastSyncedAt: existing?.lastSyncedAt,
     sentEmails: existing?.sentEmails ?? [],
     runs: existing?.runs ?? [],

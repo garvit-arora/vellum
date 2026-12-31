@@ -20,7 +20,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
-import type { WorkflowRecord } from "@/lib/workflow-store";
+import type { ScheduleUnit, WorkflowRecord } from "@/lib/workflow-store";
 import { cn } from "@/lib/utils";
 
 type SelectedNode = "trigger" | "filter" | "role" | "send";
@@ -38,9 +38,24 @@ export default function WorkflowsPage() {
   );
   const [sheetUrl, setSheetUrl] = useState("");
   const [active, setActive] = useState(false);
+  const [scheduleValue, setScheduleValue] = useState<number>(1);
+  const [scheduleUnit, setScheduleUnit] = useState<ScheduleUnit>("hours");
+  const [unitMenuOpen, setUnitMenuOpen] = useState(false);
+  const unitMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedNode, setSelectedNode] = useState<SelectedNode>("trigger");
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const roleMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!unitMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (unitMenuRef.current && !unitMenuRef.current.contains(e.target as Node)) {
+        setUnitMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [unitMenuOpen]);
 
   useEffect(() => {
     if (!roleMenuOpen) return;
@@ -95,6 +110,8 @@ export default function WorkflowsPage() {
         setSourceType(first.sourceType);
         setSheetUrl(first.sheetUrl || "");
         setActive(first.active);
+        setScheduleValue(first.scheduleValue ?? 1);
+        setScheduleUnit(first.scheduleUnit ?? "hours");
       }
     } catch {
       // Keep current state
@@ -122,6 +139,8 @@ export default function WorkflowsPage() {
     setSourceType(wf.sourceType);
     setSheetUrl(wf.sheetUrl || "");
     setActive(wf.active);
+    setScheduleValue(wf.scheduleValue ?? 1);
+    setScheduleUnit(wf.scheduleUnit ?? "hours");
     setBanner(null);
   };
 
@@ -154,6 +173,8 @@ export default function WorkflowsPage() {
             roleTitle: `${selectedKit.role} · ${selectedKit.title}`,
             sourceType,
             sheetUrl: sheetUrl.trim(),
+            scheduleValue,
+            scheduleUnit,
           }),
         });
         const data = await res.json();
@@ -179,7 +200,7 @@ export default function WorkflowsPage() {
         setSaving(false);
       }
     },
-    [activeId, name, active, kitId, selectedKit, sourceType, sheetUrl]
+    [activeId, name, active, kitId, selectedKit, sourceType, sheetUrl, scheduleValue, scheduleUnit]
   );
 
   const handleUploadSheet = async (file: File | null) => {
@@ -271,21 +292,29 @@ export default function WorkflowsPage() {
     }
   }, [activeId, handleSave, sourceType, sheetUrl, uploadedRows]);
 
-  // Auto-poll live Google Sheet every 60s when Active toggle is ON
+  // Auto-run based on configured periodic schedule (hours / days / weeks / months)
   useEffect(() => {
     if (autoPollRef.current) {
       window.clearInterval(autoPollRef.current);
       autoPollRef.current = null;
     }
     if (active && sourceType === "google_sheet" && sheetUrl.trim() && activeId) {
+      const unitMs: Record<ScheduleUnit, number> = {
+        hours: 3_600_000,
+        days: 86_400_000,
+        weeks: 7 * 86_400_000,
+        months: 30 * 86_400_000,
+      };
+      // Clamp interval to safe JS setInterval max (2^31 - 1 ms)
+      const ms = Math.min(2_147_483_647, Math.max(60_000, scheduleValue * unitMs[scheduleUnit]));
       autoPollRef.current = window.setInterval(() => {
         void handleExecute();
-      }, 60_000);
+      }, ms);
     }
     return () => {
       if (autoPollRef.current) window.clearInterval(autoPollRef.current);
     };
-  }, [active, sourceType, sheetUrl, activeId, handleExecute]);
+  }, [active, sourceType, sheetUrl, activeId, scheduleValue, scheduleUnit, handleExecute]);
 
   if (!authOk) return null;
 
@@ -547,7 +576,7 @@ export default function WorkflowsPage() {
           </div>
 
           <p className="mt-8 text-xs text-[#6B7280]">
-            Click any node to configure · Auto-sync checks live Google Sheets every 60s when Active.
+            Click any node to configure · Runs every {scheduleValue} {scheduleUnit} when Active.
           </p>
         </main>
 
@@ -633,6 +662,82 @@ export default function WorkflowsPage() {
                   />
                 </label>
               )}
+
+              {/* Periodic Run Schedule */}
+              <div className="border-t border-[#F3F4F6] pt-4">
+                <label className="block text-xs font-medium text-[#374151]">
+                  Run periodically every
+                </label>
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={scheduleValue}
+                    onChange={(e) =>
+                      setScheduleValue(
+                        Math.max(1, Math.min(365, Number(e.target.value) || 1))
+                      )
+                    }
+                    className="h-10 w-20 rounded-lg border border-[#D1D5DB] bg-white px-3 text-center text-xs font-medium text-[#111827] focus:border-[#111827] focus:outline-none"
+                  />
+                  <div className="relative flex-1" ref={unitMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setUnitMenuOpen((o) => !o)}
+                      className="flex h-10 w-full items-center justify-between rounded-lg border border-[#D1D5DB] bg-white px-3 text-xs font-medium capitalize text-[#111827] hover:border-[#111827]"
+                    >
+                      <span>{scheduleUnit}</span>
+                      <ChevronDown
+                        className={cn(
+                          "h-3.5 w-3.5 text-[#6B7280] transition-transform",
+                          unitMenuOpen && "rotate-180"
+                        )}
+                      />
+                    </button>
+                    <AnimatePresence>
+                      {unitMenuOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 4 }}
+                          transition={{ duration: 0.14 }}
+                          className="absolute left-0 right-0 top-11 z-50 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl"
+                        >
+                          {(["hours", "days", "weeks", "months"] as ScheduleUnit[]).map(
+                            (u) => (
+                              <button
+                                key={u}
+                                type="button"
+                                onClick={() => {
+                                  setScheduleUnit(u);
+                                  setUnitMenuOpen(false);
+                                }}
+                                className={cn(
+                                  "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs capitalize transition-colors",
+                                  scheduleUnit === u
+                                    ? "bg-[#F3F4F6] font-medium text-[#111827]"
+                                    : "text-[#374151] hover:bg-[#F9FAFB]"
+                                )}
+                              >
+                                <span>{u}</span>
+                                {scheduleUnit === u && (
+                                  <Check className="h-3.5 w-3.5 text-[#111827]" />
+                                )}
+                              </button>
+                            )
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+                {activeWorkflow?.nextRunAt && active && (
+                  <p className="mt-2 font-mono text-[10.5px] text-[#6B7280]">
+                    Next run: {new Date(activeWorkflow.nextRunAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
