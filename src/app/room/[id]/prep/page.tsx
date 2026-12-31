@@ -42,6 +42,10 @@ export default function CandidateOnboardingPage({
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeText, setResumeText] = useState("");
+  const [resumeSaved, setResumeSaved] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftKeyRef = useRef(`vellum_cand_draft_${id}`);
+  const hydratedRef = useRef(false);
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
 
@@ -67,6 +71,8 @@ export default function CandidateOnboardingPage({
     const qEmail = sp.get("email");
     const qName = sp.get("name");
     const token = sp.get("token");
+    const dKey = `vellum_cand_draft_${token || id}`;
+    draftKeyRef.current = dKey;
 
     try {
       if (token) {
@@ -79,8 +85,61 @@ export default function CandidateOnboardingPage({
         setLinkExpired(true);
         return;
       }
+
+      // Restore saved onboarding draft (fields, resume file/text, and exact step)
+      const rawDraft = window.localStorage.getItem(dKey);
+      if (rawDraft) {
+        const draft = JSON.parse(rawDraft) as {
+          step?: number;
+          name?: string;
+          email?: string;
+          linkedin?: string;
+          github?: string;
+          about?: string;
+          resumeFileName?: string;
+          resumeText?: string;
+          resumeSaved?: boolean;
+          resumeFileDataUrl?: string;
+          resumeFileType?: string;
+        };
+        if (draft.name && !qName) setName(draft.name);
+        if (draft.email && !qEmail) setEmail(draft.email);
+        if (draft.linkedin) setLinkedin(draft.linkedin);
+        if (draft.github) setGithub(draft.github);
+        if (draft.about) setAbout(draft.about);
+        if (draft.resumeFileName) setResumeFileName(draft.resumeFileName);
+        if (draft.resumeText) setResumeText(draft.resumeText);
+        if (draft.resumeSaved) setResumeSaved(true);
+        if (draft.resumeFileDataUrl && draft.resumeFileName) {
+          void fetch(draft.resumeFileDataUrl)
+            .then((r) => r.blob())
+            .then((blob) => {
+              const restoredFile = new File([blob], draft.resumeFileName!, {
+                type: draft.resumeFileType || blob.type || "application/pdf",
+              });
+              setResumeFile(restoredFile);
+            })
+            .catch(() => {});
+        }
+        if (typeof draft.step === "number" && draft.step > 0) {
+          // Cap at step 2 because browsers require fresh permission gestures for cam/mic/screen
+          setStep(Math.min(draft.step, 2));
+        }
+        if (
+          draft.linkedin ||
+          draft.github ||
+          draft.about ||
+          draft.resumeFileName ||
+          draft.resumeText ||
+          (draft.step ?? 0) > 0
+        ) {
+          setDraftRestored(true);
+        }
+      }
     } catch {
       // Ignore storage errors
+    } finally {
+      hydratedRef.current = true;
     }
 
     if (qEmail) {
@@ -128,11 +187,60 @@ export default function CandidateOnboardingPage({
     };
   }, []);
 
+  // Persist draft continuously so accidental tab closes resume right where they left off
+  useEffect(() => {
+    if (!hydratedRef.current || linkExpired) return;
+    try {
+      const existingRaw = window.localStorage.getItem(draftKeyRef.current);
+      const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
+      const next = {
+        ...existing,
+        step: Math.min(step, 2),
+        name,
+        email,
+        linkedin,
+        github,
+        about,
+        resumeFileName,
+        resumeText,
+        resumeSaved,
+        updatedAt: Date.now(),
+      };
+      window.localStorage.setItem(draftKeyRef.current, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [step, name, email, linkedin, github, about, resumeFileName, resumeText, resumeSaved, linkExpired]);
+
   const handleFileChange = (file: File | null) => {
     if (!file) return;
     setResumeFile(file);
     setResumeFileName(file.name);
+    setResumeSaved(false);
     setParseError(null);
+    // Also persist small resume binaries (<= 2.5 MB) locally so closing tab keeps the uploaded file
+    if (file.size <= 2_500_000) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== "string") return;
+        try {
+          const existingRaw = window.localStorage.getItem(draftKeyRef.current);
+          const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
+          window.localStorage.setItem(
+            draftKeyRef.current,
+            JSON.stringify({
+              ...existing,
+              resumeFileName: file.name,
+              resumeFileType: file.type,
+              resumeFileDataUrl: reader.result,
+            })
+          );
+        } catch {
+          // Ignore storage quota errors cleanly
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleParseResume = async () => {
@@ -158,6 +266,7 @@ export default function CandidateOnboardingPage({
         setParseError(data.error || "Could not process resume.");
         return;
       }
+      setResumeSaved(true);
       setStep(2);
     } catch {
       setParseError("Connection error processing resume.");
@@ -258,6 +367,7 @@ export default function CandidateOnboardingPage({
     }
     let token = "";
     try {
+      window.localStorage.removeItem(draftKeyRef.current);
       const sp = new URLSearchParams(window.location.search);
       token =
         sp.get("token") ||
@@ -292,6 +402,12 @@ export default function CandidateOnboardingPage({
       </header>
 
       <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-2xl flex-col items-center justify-center px-6 pb-20">
+        {draftRestored && (
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-1.5 text-xs text-[#4B5563]">
+            <Check className="h-3.5 w-3.5 text-[#059669]" />
+            <span>Progress saved. Continuing from where you left off.</span>
+          </div>
+        )}
         <AnimatePresence mode="wait" initial={false}>
           {/* Step 1: About You (Notion clean centered form) */}
           {step === 0 && (
