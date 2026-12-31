@@ -6,5 +6,6 @@ export async function GET() {
   return NextResponse.json({
     runs: store.runs,
     omegaMemory: store.omegaMemory,
+    kits: store.kits,
   });
 }

@@ -4,20 +4,27 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Database,
   Loader2,
   Pause,
   Play,
-  Search,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { VellumMark } from "@/components/monochrome-glyphs";
 import { BLUR_FADE_TRANSITION, BlurFade } from "@/components/motion-primitives";
 import { OMEGA_STEPS } from "@/lib/types";
-import type { OmegaMemoryEntry, TraceRunRecord } from "@/lib/store";
+import type {
+  GeneratedQuestion,
+  OmegaMemoryEntry,
+  StoredKit,
+  TraceRunRecord,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export default function RunReportPage({
@@ -27,23 +34,12 @@ export default function RunReportPage({
 }) {
   const { runId } = use(params);
   const [run, setRun] = useState<TraceRunRecord | null>(null);
+  const [kit, setKit] = useState<StoredKit | null>(null);
   const [allRuns, setAllRuns] = useState<TraceRunRecord[]>([]);
   const [omegaMemory, setOmegaMemory] = useState<OmegaMemoryEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  const [ragQuery, setRagQuery] = useState("network partition idempotent retry");
-  const [ragHits, setRagHits] = useState<
-    Array<{
-      doc: { id: string; title: string; source: string; category: string; text: string };
-      bm25Score: number;
-      vectorScore: number;
-      rrfScore: number;
-      matchedTerms: string[];
-    }>
-  >([]);
-  const [ragMeta, setRagMeta] = useState<{ corpusSize: number; latencyMs: number } | null>(null);
-  const [ragLoading, setRagLoading] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
 
   const loadRuns = async () => {
     try {
@@ -51,13 +47,18 @@ export default function RunReportPage({
       if (listRes.ok) {
         const listData = await listRes.json();
         const runs = (listData.runs ?? []) as TraceRunRecord[];
+        const kits = (listData.kits ?? []) as StoredKit[];
         setAllRuns(runs);
         setOmegaMemory((listData.omegaMemory ?? []) as OmegaMemoryEntry[]);
-        if (runId === "latest" || runId === "shell-preview") {
-          setRun(runs[0] ?? null);
-        } else {
-          setRun(runs.find((r) => r.runId === runId) ?? null);
-        }
+        const selectedRun =
+          runId === "latest" || runId === "shell-preview"
+            ? (runs[0] ?? null)
+            : (runs.find((r) => r.runId === runId) ?? null);
+        setRun(selectedRun);
+        const matchedKit = selectedRun
+          ? (kits.find((k) => k.id === selectedRun.kitId) ?? null)
+          : null;
+        setKit(matchedKit);
       }
     } finally {
       setLoaded(true);
@@ -75,8 +76,6 @@ export default function RunReportPage({
     try {
       const res = await fetch(`/api/runs/${run.runId}/stop`, { method: "POST" });
       if (res.ok) {
-        const data = await res.json();
-        setRun(data.run);
         await loadRuns();
       }
     } finally {
@@ -90,32 +89,10 @@ export default function RunReportPage({
     try {
       const res = await fetch(`/api/runs/${run.runId}/resume`, { method: "POST" });
       if (res.ok) {
-        const data = await res.json();
-        setRun(data.run);
         await loadRuns();
       }
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleRagSearch = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!ragQuery.trim()) return;
-    setRagLoading(true);
-    try {
-      const res = await fetch("/api/rag/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: ragQuery.trim(), topK: 4 }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setRagHits(data.hits ?? []);
-        setRagMeta({ corpusSize: data.corpusSize ?? 0, latencyMs: data.latencyMs ?? 0 });
-      }
-    } finally {
-      setRagLoading(false);
     }
   };
 
@@ -128,386 +105,391 @@ export default function RunReportPage({
     (run.spans.some((s) => s.name === "checkpoint_resumed") ||
       (run.skippedSteps?.length ?? 0) > 0);
 
+  const generatedQuestion: GeneratedQuestion | null =
+    kit?.question ??
+    ((run?.checkpointData?.question as GeneratedQuestion | undefined) ?? null);
+
+  const rubricItems = generatedQuestion?.rubric ?? [];
+
+  const isPaused = run?.pipelineStatus === "paused" || run?.pipelineStatus === "failed";
+  const isCompleted = run?.pipelineStatus === "completed";
+
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-[#111827]">
-      <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-6 backdrop-blur-md">
-        <div className="flex items-center gap-4">
+      {/* Clean Monochrome Header */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-6 backdrop-blur-md">
+        <div className="flex items-center gap-3.5">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#4B5563] hover:text-[#111827]"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
           >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Back to Kits</span>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Dashboard</span>
           </Link>
           <span className="h-4 w-px bg-[#E5E7EB]" />
           <div className="flex items-center gap-2">
-            <VellumMark className="h-4 w-4 text-[#6D28D9]" />
-            <span className="font-mono text-xs text-[#6B7280]">
-              /runs/{run?.runId ?? runId}
+            <VellumMark className="h-4 w-4 text-[#111827]" />
+            <span className="font-display text-sm font-semibold text-[#111827]">
+              Generated Question
             </span>
           </div>
         </div>
+
         {run && (
           <div className="flex items-center gap-2">
-            {run.pipelineStatus !== "completed" && (
+            {!isCompleted && (
               <button
                 type="button"
                 disabled={busy || run.pipelineStatus === "paused"}
-                onClick={handleStop}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-1.5 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
+                onClick={() => void handleStop()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
               >
                 <Pause className="h-3.5 w-3.5" />
-                <span>Stop Mid-Run</span>
+                <span>Pause</span>
               </button>
             )}
-            {(run.pipelineStatus === "paused" ||
-              run.pipelineStatus === "failed") && (
+            {isPaused && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleResume}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#6D28D9] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#5B21B6] disabled:opacity-50"
+                onClick={() => void handleResume()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:opacity-50"
               >
                 {busy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Play className="h-3.5 w-3.5" />
                 )}
-                <span>Resume from Checkpoint</span>
+                <span>Finish Generating</span>
               </button>
+            )}
+            {kit && (
+              <Link
+                href={`/room/${kit.id}/prep`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#111827] px-3.5 text-xs font-medium text-white hover:bg-[#27272A]"
+              >
+                <span>Preview Room</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             )}
           </div>
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-6 py-10">
-        <BlurFade>
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-6">
-            <div>
-              <p className="font-mono text-xs uppercase tracking-wider text-[#6D28D9]">
-                Future AGI Observability & Track 01 Checkpoints
-              </p>
-              <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#111827]">
-                Traces & Rubric Report
-              </h1>
-              <p className="mt-1.5 text-sm text-[#6B7280]">
-                {run
-                  ? `${run.kitTitle} · Trace ID ${run.traceId}`
-                  : loaded
-                    ? "No traceAI runs recorded yet. Start a checkpointed run from the dashboard."
-                    : "Loading traceAI store..."}
-              </p>
-            </div>
-            {run && (
-              <div className="flex flex-wrap items-center gap-2">
-                {hasResumed && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1 text-xs font-medium text-[#047857]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>
-                      Resumed Seamlessly ({run.skippedSteps?.length ?? 0} skipped)
-                    </span>
-                  </span>
-                )}
-                <span className="rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-1 font-mono text-xs text-[#111827]">
-                  {run.pipelineStatus ?? run.status}
-                </span>
-              </div>
-            )}
+      <main className="mx-auto w-full max-w-4xl px-6 py-10">
+        {!loaded ? (
+          <div className="flex items-center justify-center py-24 text-sm text-[#6B7280]">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <span>Loading question...</span>
           </div>
-        </BlurFade>
-
-        {/* Recent runs switcher */}
-        {allRuns.length > 1 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {allRuns.slice(0, 8).map((r) => (
+        ) : !run ? (
+          <div className="rounded-2xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-6 py-16 text-center">
+            <h1 className="font-display text-xl font-semibold text-[#111827]">
+              No generated question found yet
+            </h1>
+            <p className="mt-1.5 text-sm text-[#6B7280]">
+              Pick signals on Signal Radar or create a new kit from your dashboard.
+            </p>
+            <div className="mt-5 flex justify-center gap-2.5">
               <Link
-                key={r.runId}
-                href={`/runs/${r.runId}`}
-                className={cn(
-                  "rounded-full border px-3 py-1 font-mono text-xs transition-colors",
-                  run?.runId === r.runId
-                    ? "border-[#6D28D9] bg-[#6D28D9] text-white"
-                    : "border-[#E5E7EB] bg-white text-[#4B5563] hover:border-[#C4B5FD]"
-                )}
+                href="/signals"
+                className="rounded-lg bg-[#111827] px-4 py-2 text-xs font-medium text-white hover:bg-[#27272A]"
               >
-                {r.runId} · {r.pipelineStatus ?? r.status}
+                Open Signal Radar
               </Link>
-            ))}
-          </div>
-        )}
-
-        {/* 5-Step Durable Omega Checkpoints */}
-        {run && (
-          <BlurFade delay={0.04} className="mt-8">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-[#111827]">
-                Omega Durable Checkpoints
-              </h2>
-              <span className="font-mono text-xs text-[#6B7280]">
-                state_hash: {run.stateHash ?? "—"}
-              </span>
+              <Link
+                href="/dashboard"
+                className="rounded-lg border border-[#D1D5DB] bg-white px-4 py-2 text-xs font-medium text-[#111827] hover:bg-[#F9FAFB]"
+              >
+                Back to Dashboard
+              </Link>
             </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-5">
-              {OMEGA_STEPS.map((step, i) => {
-                const idx = i + 1;
-                const done = (run.lastCompletedStep ?? 0) >= idx;
-                const skipped = run.skippedSteps?.includes(step);
-                return (
-                  <motion.div
-                    key={step}
-                    initial={{ opacity: 0, filter: "blur(6px)" }}
-                    animate={{ opacity: 1, filter: "blur(0px)" }}
-                    transition={{ ...BLUR_FADE_TRANSITION, delay: i * 0.04 }}
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {/* Title & Clean Metadata */}
+            <BlurFade>
+              <div className="border-b border-[#E5E7EB] pb-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  {kit?.category && (
+                    <span className="rounded-full bg-[#111827] px-2.5 py-0.5 text-[11px] font-medium text-white">
+                      {kit.category}
+                    </span>
+                  )}
+                  {kit?.role && (
+                    <span className="rounded-full border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 py-0.5 text-[11px] font-medium text-[#374151]">
+                      {kit.role}
+                    </span>
+                  )}
+                  <span
                     className={cn(
-                      "rounded-xl border p-3.5",
-                      done
-                        ? skipped
-                          ? "border-[#A7F3D0] bg-[#ECFDF5]"
-                          : "border-[#C4B5FD] bg-[#F5F3FF]"
-                        : "border-[#E5E7EB] bg-[#F9FAFB]"
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                      isCompleted
+                        ? "bg-[#ECFDF5] text-[#047857]"
+                        : "bg-[#F3F4F6] text-[#4B5563]"
                     )}
                   >
-                    <p className="font-mono text-[10px] font-medium text-[#6B7280]">
-                      STEP {idx} · {skipped ? "SKIPPED" : done ? "DONE" : "PENDING"}
-                    </p>
-                    <p className="mt-1 truncate text-xs font-semibold text-[#111827]">
-                      {step}
-                    </p>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </BlurFade>
-        )}
+                    {isCompleted ? "Ready for candidates" : run.pipelineStatus ?? run.status}
+                  </span>
+                </div>
 
-        {/* Trace Waterfall */}
-        <BlurFade delay={0.07} className="mt-9">
-          <div className="flex items-center gap-2 text-[#111827]">
-            <Terminal className="h-4 w-4 text-[#6D28D9]" />
-            <h2 className="font-display text-lg font-semibold">
-              traceAI Pipeline Waterfall
-            </h2>
-          </div>
-          <div className="mt-3 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
-            {run && run.spans.length > 0 ? (
-              <div className="divide-y divide-[#F3F4F6]">
-                {run.spans.map((span, idx) => {
-                  const pct = Math.max(
-                    8,
-                    Math.round((span.durationMs / maxDuration) * 100)
-                  );
-                  const isResume = span.name === "checkpoint_resumed";
-                  const isStop = span.name === "checkpoint_stopped";
-                  return (
-                    <div
-                      key={span.spanId}
-                      className={cn(
-                        "grid grid-cols-1 items-center gap-2 px-5 py-3.5 text-sm sm:grid-cols-12",
-                        isResume && "bg-[#ECFDF5]/60",
-                        isStop && "bg-[#FEF3C7]/40"
-                      )}
-                    >
-                      <div className="sm:col-span-5">
-                        <p className="font-mono text-xs font-medium text-[#111827]">
-                          {idx + 1}. {span.name}
-                        </p>
-                        <p className="font-mono text-[11px] text-[#6B7280]">
-                          span:{span.spanId}
-                          {span.error ? ` · ${span.error}` : ""}
-                        </p>
-                      </div>
-                      <div className="sm:col-span-3 font-mono text-xs text-[#4B5563]">
-                        {span.component}
-                      </div>
-                      <div className="flex items-center justify-between gap-3 sm:col-span-4 sm:justify-end">
-                        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[#E5E7EB]">
-                          <div
-                            className={cn(
-                              "h-full rounded-full",
-                              isResume ? "bg-[#059669]" : isStop ? "bg-[#D97706]" : "bg-[#6D28D9]"
-                            )}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="min-w-[84px] text-right font-mono text-xs text-[#374151]">
-                          {span.durationMs}ms · {span.status}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+                <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-[#111827]">
+                  {generatedQuestion?.title || kit?.title || run.kitTitle}
+                </h1>
               </div>
-            ) : (
-              <div className="px-6 py-10 text-center text-sm text-[#6B7280]">
-                No spans captured yet. Start a checkpointed Omega run from the
-                dashboard.
-              </div>
-            )}
-          </div>
-        </BlurFade>
+            </BlurFade>
 
-        {/* Test Cases & Omega Memory */}
-        <BlurFade
-          delay={0.1}
-          className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2"
-        >
-          <section className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-5">
-            <div className="flex items-center gap-2 text-[#111827]">
-              <ShieldCheck className="h-4 w-4 text-[#6D28D9]" />
-              <h2 className="text-sm font-semibold">
-                Sandbox Test-Case Verification
-              </h2>
-            </div>
-            {run?.sandboxReport ? (
-              <div className="mt-3 space-y-1.5 font-mono text-xs">
-                <p className="font-medium text-[#111827]">
-                  Passed {run.sandboxReport.passedCount}/
-                  {run.sandboxReport.totalCount}
+            {/* The Actual Interview Question (Recruiter-Friendly!) */}
+            <BlurFade delay={0.04}>
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white p-7 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  Interview Question
                 </p>
-                {run.sandboxReport.results.map((tc) => (
-                  <div
-                    key={tc.name}
-                    className="flex items-center justify-between border-t border-[#E5E7EB] pt-1.5 text-[11px]"
-                  >
-                    <span className="truncate pr-2 text-[#374151]">
-                      {tc.name}
-                    </span>
-                    <span className={tc.passed ? "text-[#059669]" : "text-[#DC2626]"}>
-                      {tc.passed ? "PASS" : "FAIL"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-[#6B7280]">
-                No sandbox output recorded for this run yet.
-              </p>
-            )}
-          </section>
 
-          <section className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-5">
-            <div className="flex items-center gap-2 text-[#111827]">
-              <Database className="h-4 w-4 text-[#6D28D9]" />
-              <h2 className="text-sm font-semibold">Omega Memory Novelty</h2>
-            </div>
-            <p className="mt-2 text-sm text-[#4B5563]">
-              {run?.omegaCheck
-                ? `Memory ID ${run.omegaCheck.memoryId} · Max similarity ${run.omegaCheck.maxSimilarity} across ${run.omegaCheck.priorCountChecked} stored prompt(s).`
-                : `${omegaMemory.length} unique prompt(s) stored in local Omega Memory.`}
-            </p>
-          </section>
-        </BlurFade>
-
-        {/* Interactive Hybrid RAG Explorer */}
-        <BlurFade delay={0.12} className="mt-8">
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Search className="h-4 w-4 text-[#6D28D9]" />
-                <h2 className="font-display text-lg font-semibold text-[#111827]">
-                  Hybrid RAG Retrieval (BM25 + Vector Cosine + RRF)
-                </h2>
-              </div>
-              {ragMeta && (
-                <span className="font-mono text-xs text-[#6B7280]">
-                  {ragMeta.corpusSize} docs · {ragMeta.latencyMs}ms
-                </span>
-              )}
-            </div>
-            <form
-              onSubmit={handleRagSearch}
-              className="mt-4 flex flex-wrap gap-2.5"
-            >
-              <input
-                value={ragQuery}
-                onChange={(e) => setRagQuery(e.target.value)}
-                placeholder="Query failure modes, kits, or rubric docs..."
-                className="min-w-[240px] flex-1 rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] px-3.5 py-2.5 text-sm text-[#111827] placeholder-[#9CA3AF] focus:border-[#6D28D9] focus:bg-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={ragLoading}
-                className="rounded-xl bg-[#6D28D9] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#5B21B6] disabled:opacity-50"
-              >
-                {ragLoading ? "Searching..." : "Run Hybrid Search"}
-              </button>
-            </form>
-            {ragHits.length > 0 && (
-              <div className="mt-4 space-y-2.5">
-                {ragHits.map((hit) => (
-                  <div
-                    key={hit.doc.id}
-                    className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#111827]">
-                        {hit.doc.title}{" "}
-                        <span className="ml-1 font-mono text-xs font-normal text-[#6D28D9]">
-                          [{hit.doc.source}]
-                        </span>
-                      </span>
-                      <span className="font-mono text-xs text-[#4B5563]">
-                        RRF {hit.rrfScore} · BM25 {hit.bm25Score} · Vec{" "}
-                        {hit.vectorScore}
-                      </span>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-[#6B7280]">
-                      {hit.doc.text}
+                {generatedQuestion ? (
+                  <div className="mt-4 space-y-6">
+                    <p className="whitespace-pre-wrap text-[15.5px] leading-relaxed text-[#1F2937]">
+                      {generatedQuestion.promptMarkdown}
                     </p>
+
+                    {generatedQuestion.constraints &&
+                      generatedQuestion.constraints.length > 0 && (
+                        <div className="border-t border-[#F3F4F6] pt-5">
+                          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                            Key Requirements &amp; Constraints
+                          </h2>
+                          <ul className="mt-2.5 space-y-1.5 text-sm text-[#374151]">
+                            {generatedQuestion.constraints.map((c, i) => (
+                              <li key={i} className="flex items-start gap-2.5">
+                                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#111827]" />
+                                <span>{c}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                    {generatedQuestion.failureModeSeeds &&
+                      generatedQuestion.failureModeSeeds.length > 0 && (
+                        <div className="border-t border-[#F3F4F6] pt-5">
+                          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                            Real-World Scenarios Combined
+                          </h2>
+                          <ul className="mt-2.5 space-y-1.5 text-sm text-[#374151]">
+                            {generatedQuestion.failureModeSeeds.map((seed, i) => (
+                              <li key={i} className="flex items-start gap-2.5">
+                                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#6B7280]" />
+                                <span>{seed}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                   </div>
+                ) : (
+                  <p className="mt-3 text-sm text-[#6B7280]">
+                    {isPaused
+                      ? "This question is paused halfway. Click Finish Generating above to complete it."
+                      : "This question is still being synthesized."}
+                  </p>
+                )}
+              </section>
+            </BlurFade>
+
+            {/* What Recruiters Should Look For (Plain-English Rubric) */}
+            {rubricItems.length > 0 && (
+              <BlurFade delay={0.07}>
+                <section className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-6">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
+                    What a Great Answer Covers
+                  </h2>
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {rubricItems.map((item, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[#E5E7EB] bg-white p-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-[#111827]">
+                            {item.criterion}
+                          </h3>
+                          {typeof item.weight === "number" && (
+                            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-medium text-[#4B5563]">
+                              {Math.round(item.weight)}%
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#6B7280]">
+                          {item.evidenceSource}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </BlurFade>
+            )}
+
+            {/* Switch to another recent question */}
+            {allRuns.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <span className="text-xs font-medium text-[#6B7280]">
+                  Other generated questions:
+                </span>
+                {allRuns.slice(0, 6).map((r) => (
+                  <Link
+                    key={r.runId}
+                    href={`/runs/${r.runId}`}
+                    className={cn(
+                      "max-w-[220px] truncate rounded-full border px-3 py-1 text-xs transition-colors",
+                      run.runId === r.runId
+                        ? "border-[#111827] bg-[#111827] text-white"
+                        : "border-[#E5E7EB] bg-white text-[#4B5563] hover:border-[#9CA3AF]"
+                    )}
+                  >
+                    {r.kitTitle}
+                  </Link>
                 ))}
               </div>
             )}
-          </div>
-        </BlurFade>
 
-        {/* Evidence-Linked Rubric */}
-        <BlurFade delay={0.14} className="mt-8">
-          <h2 className="font-display text-lg font-semibold text-[#111827]">
-            Evidence-Linked Rubric
-          </h2>
-          <div className="mt-3 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E5E7EB] bg-[#F9FAFB] font-mono text-xs uppercase text-[#6B7280]">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Criterion</th>
-                  <th className="px-5 py-3 font-medium">Weight</th>
-                  <th className="px-5 py-3 font-medium">Evidence Link</th>
-                  <th className="px-5 py-3 text-right font-medium">Score</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3F4F6]">
-                {run?.rubricEvaluation ? (
-                  run.rubricEvaluation.criteria.map((row) => (
-                    <tr key={row.criterion}>
-                      <td className="px-5 py-3.5 font-medium text-[#111827]">
-                        {row.criterion}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono text-xs text-[#6B7280]">
-                        {row.weight}%
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-[#374151]">
-                        &ldquo;{row.evidenceQuote}&rdquo;
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono text-xs font-semibold text-[#111827]">
-                        {row.score !== null ? `${row.score}/4` : "—"}
-                      </td>
-                    </tr>
-                  ))
+            {/* Collapsed-by-default Technical Trace Details (for engineers / judges) */}
+            <div className="border-t border-[#E5E7EB] pt-5">
+              <button
+                type="button"
+                onClick={() => setShowTechDetails((v) => !v)}
+                className="inline-flex items-center gap-2 text-xs font-medium text-[#6B7280] transition-colors hover:text-[#111827]"
+              >
+                <Terminal className="h-3.5 w-3.5" />
+                <span>
+                  {showTechDetails
+                    ? "Hide technical trace details"
+                    : "Show technical trace details (Future AGI & checkpoints)"}
+                </span>
+                {showTechDetails ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
                 ) : (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="px-5 py-8 text-center text-sm text-[#6B7280]"
-                    >
-                      No rubric evaluation recorded yet.
-                    </td>
-                  </tr>
+                  <ChevronDown className="h-3.5 w-3.5" />
                 )}
-              </tbody>
-            </table>
+              </button>
+
+              <AnimatePresence>
+                {showTechDetails && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-5 space-y-6 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFA] p-5">
+                      {/* Checkpoints */}
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold text-[#111827]">
+                            Checkpoints · Trace ID{" "}
+                            <code className="font-mono font-normal text-[#6B7280]">
+                              {run.traceId}
+                            </code>
+                          </h3>
+                          {hasResumed && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-medium text-[#047857]">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Resumed ({run.skippedSteps?.length ?? 0} skipped)
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                          {OMEGA_STEPS.map((step, i) => {
+                            const idx = i + 1;
+                            const done = (run.lastCompletedStep ?? 0) >= idx;
+                            return (
+                              <div
+                                key={step}
+                                className={cn(
+                                  "rounded-lg border px-2.5 py-2 text-[11px]",
+                                  done
+                                    ? "border-[#111827] bg-white text-[#111827]"
+                                    : "border-[#E5E7EB] bg-white/60 text-[#9CA3AF]"
+                                )}
+                              >
+                                <p className="font-mono text-[10px] text-[#6B7280]">
+                                  {idx}/5 · {done ? "done" : "wait"}
+                                </p>
+                                <p className="mt-0.5 truncate font-medium">{step}</p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Spans */}
+                      <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                        {run.spans.map((span, idx) => {
+                          const pct = Math.max(
+                            8,
+                            Math.round((span.durationMs / maxDuration) * 100)
+                          );
+                          return (
+                            <div
+                              key={span.spanId}
+                              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3F4F6] px-4 py-2.5 text-xs last:border-b-0"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono font-medium text-[#111827]">
+                                  {idx + 1}. {span.name}
+                                </span>
+                                <span className="ml-2 text-[#6B7280]">
+                                  {span.component}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-3">
+                                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#E5E7EB]">
+                                  <div
+                                    className="h-full rounded-full bg-[#111827]"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                                <span className="font-mono text-[11px] text-[#4B5563]">
+                                  {span.durationMs}ms · {span.status}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Memory + Checks */}
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs">
+                          <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>Automated Verification</span>
+                          </div>
+                          <p className="mt-1.5 text-[#6B7280]">
+                            {run.sandboxReport
+                              ? `Checked ${run.sandboxReport.totalCount} test cases (${run.sandboxReport.passedCount} passed).`
+                              : "No automated test report attached."}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs">
+                          <div className="flex items-center gap-1.5 font-semibold text-[#111827]">
+                            <Database className="h-3.5 w-3.5" />
+                            <span>Novelty Check</span>
+                          </div>
+                          <p className="mt-1.5 text-[#6B7280]">
+                            {run.omegaCheck
+                              ? `Similarity ${run.omegaCheck.maxSimilarity} across ${run.omegaCheck.priorCountChecked} prior prompt(s).`
+                              : `${omegaMemory.length} unique prompt(s) stored in memory.`}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
-        </BlurFade>
+        )}
       </main>
     </div>
   );

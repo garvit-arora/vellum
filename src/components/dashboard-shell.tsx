@@ -350,13 +350,16 @@ export function DashboardShell() {
     });
   }, [kits, searchQuery, categoryFilter]);
 
-  const activeRun = useMemo(
-    () =>
+  const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
+
+  const activeRun = useMemo(() => {
+    const candidate =
       runs.find((r) => r.pipelineStatus === "paused" || r.pipelineStatus === "running") ??
       runs[0] ??
-      null,
-    [runs]
-  );
+      null;
+    if (!candidate || candidate.runId === dismissedRunId) return null;
+    return candidate;
+  }, [runs, dismissedRunId]);
 
   const handleStartDurableRun = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -707,9 +710,18 @@ export function DashboardShell() {
                     href={`/runs/${activeRun.runId}`}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
                   >
-                    <span>Open Trace</span>
+                    <span>Open Question</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
+                  <button
+                    type="button"
+                    title="Close"
+                    aria-label="Close run control bar"
+                    onClick={() => setDismissedRunId(activeRun.runId)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
 
