@@ -117,6 +117,7 @@ export function DashboardShell() {
     setInviteName("");
     setInviteEmail("");
     setInviteFeedback(null);
+    setCopiedKitId(null);
   };
 
   const handleSendInvite = async (e: React.FormEvent) => {
@@ -138,9 +139,17 @@ export function DashboardShell() {
       });
       const data = await res.json();
       if (res.ok && data.ok) {
+        if (data.inviteUrl) {
+          try {
+            await navigator.clipboard.writeText(data.inviteUrl);
+            setCopiedKitId(inviteKit.id);
+          } catch {
+            // Clipboard blocked; manual copy button still available
+          }
+        }
         setInviteFeedback({
           ok: true,
-          message: `Round 1 invite sent to ${inviteEmail.trim()}!`,
+          message: `Round 1 invite sent to ${inviteEmail.trim()} & link copied!`,
           url: data.inviteUrl,
         });
       } else {
