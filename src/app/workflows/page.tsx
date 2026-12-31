@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   FileSpreadsheet,
   Filter,
   Loader2,
@@ -38,6 +39,19 @@ export default function WorkflowsPage() {
   const [sheetUrl, setSheetUrl] = useState("");
   const [active, setActive] = useState(false);
   const [selectedNode, setSelectedNode] = useState<SelectedNode>("trigger");
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!roleMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) {
+        setRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [roleMenuOpen]);
 
   const [uploadedFileName, setUploadedFileName] = useState("");
   const [uploadedRows, setUploadedRows] = useState<
@@ -652,17 +666,57 @@ export default function WorkflowsPage() {
               <label className="block text-xs font-medium text-[#374151]">
                 Target Role
               </label>
-              <select
-                value={kitId}
-                onChange={(e) => setKitId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-xs text-[#111827] focus:border-[#111827] focus:outline-none"
-              >
-                {EXPANDED_ROLE_KITS.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.role} — {k.title}
-                  </option>
-                ))}
-              </select>
+              <div className="relative" ref={roleMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setRoleMenuOpen((o) => !o)}
+                  className="flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-[#D1D5DB] bg-white px-3 text-left text-xs font-medium text-[#111827] transition-colors hover:border-[#111827]"
+                >
+                  <span className="truncate">{selectedKit.role}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 text-[#6B7280] transition-transform",
+                      roleMenuOpen && "rotate-180"
+                    )}
+                  />
+                </button>
+                <AnimatePresence>
+                  {roleMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 4 }}
+                      transition={{ duration: 0.14 }}
+                      className="absolute left-0 right-0 top-11 z-50 max-h-60 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xl"
+                    >
+                      {EXPANDED_ROLE_KITS.map((k) => {
+                        const isSelected = k.id === kitId;
+                        return (
+                          <button
+                            key={k.id}
+                            type="button"
+                            onClick={() => {
+                              setKitId(k.id);
+                              setRoleMenuOpen(false);
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
+                              isSelected
+                                ? "bg-[#F3F4F6] font-medium text-[#111827]"
+                                : "text-[#374151] hover:bg-[#F9FAFB]"
+                            )}
+                          >
+                            <span className="truncate">{k.role}</span>
+                            {isSelected && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#111827]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
               <p className="text-[11px] leading-relaxed text-[#6B7280]">
                 Each candidate receives a unique, email-bound one-time Round 1 token
                 for this role that expires automatically once completed or closed.
