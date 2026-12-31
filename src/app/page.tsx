@@ -38,7 +38,7 @@ function isWorkEmail(email: string): boolean {
   return !PERSONAL_DOMAINS.has(parts[1]);
 }
 
-type Stage = "landing" | "login" | "onboard";
+type Stage = "landing" | "login" | "password" | "onboard";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -52,6 +52,10 @@ export default function LandingPage() {
   // Recruiter Work-Email Login & Onboarding
   const [workEmail, setWorkEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
+  const [accountExists, setAccountExists] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [hiringFocus, setHiringFocus] = useState("Engineering roles");
@@ -210,9 +214,9 @@ export default function LandingPage() {
     };
   }, []);
 
-  const handleWorkEmailSubmit = (e: React.FormEvent) => {
+  const handleWorkEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = workEmail.trim();
+    const cleaned = workEmail.trim().toLowerCase();
     if (!cleaned.includes("@")) {
       setEmailError("Please enter a valid work email address.");
       return;
@@ -224,7 +228,74 @@ export default function LandingPage() {
       return;
     }
     setEmailError(null);
-    setStage("onboard");
+    setPasswordError(null);
+    setPassword("");
+    setAuthBusy(true);
+    try {
+      const res = await fetch("/api/auth/recruiter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check", email: cleaned }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setAccountExists(Boolean(data.exists));
+      setStage("password");
+    } catch {
+      setEmailError("Connection error checking email. Please try again.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedEmail = workEmail.trim().toLowerCase();
+    if (!password || (!accountExists && password.length < 6)) {
+      setPasswordError(
+        accountExists
+          ? "Please enter your password."
+          : "Password must be at least 6 characters."
+      );
+      return;
+    }
+    setAuthBusy(true);
+    setPasswordError(null);
+    try {
+      const res = await fetch("/api/auth/recruiter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: accountExists ? "login" : "register",
+          email: cleanedEmail,
+          password,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setPasswordError(data.error || "Authentication failed.");
+        return;
+      }
+
+      if (data.onboarded) {
+        try {
+          window.localStorage.setItem("vellum_recruiter_onboarded", "1");
+          window.localStorage.setItem("vellum_recruiter_email", cleanedEmail);
+          if (data.name) window.localStorage.setItem("vellum_recruiter_name", data.name);
+          window.localStorage.removeItem("vellum_recruiter_draft");
+        } catch {
+          // Ignore storage errors
+        }
+        setAlreadyOnboarded(true);
+        router.push("/dashboard");
+        return;
+      }
+
+      setStage("onboard");
+    } catch {
+      setPasswordError("Connection error verifying password.");
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   const handleOnboardSubmit = async (e: React.FormEvent) => {
@@ -259,6 +330,15 @@ export default function LandingPage() {
       }
       try {
         const cleanEmail = workEmail.trim().toLowerCase();
+        void fetch("/api/auth/recruiter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "mark_onboarded",
+            email: cleanEmail,
+            name: fullName,
+          }),
+        });
         window.localStorage.setItem("vellum_recruiter_onboarded", "1");
         window.localStorage.setItem("vellum_recruiter_email", cleanEmail);
         window.localStorage.setItem("vellum_recruiter_name", fullName);
@@ -462,8 +542,10 @@ export default function LandingPage() {
 
                     <button
                       type="submit"
-                      className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#191919] px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#27272A]"
+                      disabled={authBusy}
+                      className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#191919] px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#27272A] disabled:opacity-60"
                     >
+                      {authBusy && <Loader2 className="h-4 w-4 animate-spin" />}
                       <span>Continue</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -471,6 +553,73 @@ export default function LandingPage() {
                     <p className="mt-4 text-xs text-[#9CA3AF]">
                       Candidate reports will be sent automatically to this email.
                     </p>
+                  </motion.form>
+                )}
+
+                {stage === "password" && (
+                  <motion.form
+                    key="form-password"
+                    onSubmit={handlePasswordSubmit}
+                    initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                    exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
+                    transition={{ duration: 0.28 }}
+                  >
+                    <p className="font-mono text-xs text-[#9CA3AF]">
+                      {accountExists ? "02 / Welcome Back" : "02 / Create Account"}
+                    </p>
+                    <h1 className="mt-2 font-display text-4xl font-medium tracking-tight text-[#191919]">
+                      {accountExists ? "Enter password" : "Set a password"}
+                    </h1>
+                    <p className="mt-2 text-sm leading-relaxed text-[#6B7280]">
+                      {accountExists
+                        ? `Sign in to ${workEmail.trim().toLowerCase()}`
+                        : `Create a password for ${workEmail.trim().toLowerCase()} (min 6 characters).`}
+                    </p>
+
+                    <div className="mt-10">
+                      <label className="block text-xs font-medium text-[#191919]">
+                        Password
+                      </label>
+                      <input
+                        autoFocus
+                        type="password"
+                        required
+                        minLength={accountExists ? 1 : 6}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (passwordError) setPasswordError(null);
+                        }}
+                        placeholder={accountExists ? "Enter your password" : "At least 6 characters"}
+                        className="mt-2 w-full border-0 border-b border-[#D1D5DB] bg-transparent pb-2.5 text-sm text-[#191919] placeholder-[#9CA3AF] transition-colors focus:border-[#191919] focus:outline-none"
+                      />
+                      {passwordError && (
+                        <p className="mt-2 text-xs text-[#DC2626]">{passwordError}</p>
+                      )}
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={authBusy}
+                      className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#191919] px-5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#27272A] disabled:opacity-60"
+                    >
+                      {authBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                      <span>{accountExists ? "Sign in" : "Create account"}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStage("login");
+                        setPassword("");
+                        setPasswordError(null);
+                      }}
+                      className="mt-4 text-xs text-[#6B7280] underline underline-offset-4 hover:text-[#191919]"
+                    >
+                      Use a different work email
+                    </button>
                   </motion.form>
                 )}
 
