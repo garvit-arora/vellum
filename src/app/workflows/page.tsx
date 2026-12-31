@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import type { ScheduleUnit, WorkflowRecord } from "@/lib/workflow-store";
+import type { JobFormRecord } from "@/lib/form-types";
 import { cn } from "@/lib/utils";
 
 type SelectedNode = "trigger" | "filter" | "role" | "send";
@@ -33,10 +34,14 @@ export default function WorkflowsPage() {
 
   const [name, setName] = useState("Auto Round 1 Invite Pipeline");
   const [kitId, setKitId] = useState(EXPANDED_ROLE_KITS[0].id);
-  const [sourceType, setSourceType] = useState<"google_sheet" | "excel_csv">(
-    "google_sheet"
-  );
+  const [sourceType, setSourceType] = useState<
+    "google_sheet" | "excel_csv" | "vellum_form"
+  >("vellum_form");
   const [sheetUrl, setSheetUrl] = useState("");
+  const [forms, setForms] = useState<JobFormRecord[]>([]);
+  const [formId, setFormId] = useState("");
+  const [formMenuOpen, setFormMenuOpen] = useState(false);
+  const formMenuRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState(false);
   const [scheduleValue, setScheduleValue] = useState<number>(1);
   const [scheduleUnit, setScheduleUnit] = useState<ScheduleUnit>("hours");
@@ -67,6 +72,17 @@ export default function WorkflowsPage() {
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [roleMenuOpen]);
+
+  useEffect(() => {
+    if (!formMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (formMenuRef.current && !formMenuRef.current.contains(e.target as Node)) {
+        setFormMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [formMenuOpen]);
 
   const [uploadedFileName, setUploadedFileName] = useState("");
   const [uploadedRows, setUploadedRows] = useState<
@@ -109,6 +125,7 @@ export default function WorkflowsPage() {
         setKitId(first.kitId);
         setSourceType(first.sourceType);
         setSheetUrl(first.sheetUrl || "");
+        setFormId(first.formId || "");
         setActive(first.active);
         setScheduleValue(first.scheduleValue ?? 1);
         setScheduleUnit(first.scheduleUnit ?? "hours");
@@ -119,8 +136,23 @@ export default function WorkflowsPage() {
   }, [activeId]);
 
   useEffect(() => {
-    if (authOk) void loadWorkflows();
+    if (authOk) {
+      void loadWorkflows();
+      void fetch("/api/forms")
+        .then((r) => r.json())
+        .then((d) => {
+          const list: JobFormRecord[] = Array.isArray(d.forms) ? d.forms : [];
+          setForms(list);
+          setFormId((prev) => prev || list[0]?.id || "");
+        })
+        .catch(() => {});
+    }
   }, [authOk, loadWorkflows]);
+
+  const selectedForm = useMemo(
+    () => forms.find((f) => f.id === formId) ?? null,
+    [forms, formId]
+  );
 
   const activeWorkflow = useMemo(
     () => workflows.find((w) => w.id === activeId) ?? null,
@@ -138,6 +170,7 @@ export default function WorkflowsPage() {
     setKitId(wf.kitId);
     setSourceType(wf.sourceType);
     setSheetUrl(wf.sheetUrl || "");
+    setFormId(wf.formId || "");
     setActive(wf.active);
     setScheduleValue(wf.scheduleValue ?? 1);
     setScheduleUnit(wf.scheduleUnit ?? "hours");
@@ -148,8 +181,9 @@ export default function WorkflowsPage() {
     setActiveId(null);
     setName("New Auto-Invite Workflow");
     setKitId(EXPANDED_ROLE_KITS[0].id);
-    setSourceType("google_sheet");
+    setSourceType("vellum_form");
     setSheetUrl("");
+    setFormId(forms[0]?.id || "");
     setActive(false);
     setUploadedRows([]);
     setUploadedFileName("");
@@ -173,6 +207,7 @@ export default function WorkflowsPage() {
             roleTitle: `${selectedKit.role} · ${selectedKit.title}`,
             sourceType,
             sheetUrl: sheetUrl.trim(),
+            formId: formId || undefined,
             scheduleValue,
             scheduleUnit,
           }),
@@ -200,7 +235,7 @@ export default function WorkflowsPage() {
         setSaving(false);
       }
     },
-    [activeId, name, active, kitId, selectedKit, sourceType, sheetUrl, scheduleValue, scheduleUnit]
+    [activeId, name, active, kitId, selectedKit, sourceType, sheetUrl, formId, scheduleValue, scheduleUnit]
   );
 
   const handleUploadSheet = async (file: File | null) => {
@@ -262,6 +297,7 @@ export default function WorkflowsPage() {
         body: JSON.stringify({
           workflowId: wfId,
           sheetUrl: sourceType === "google_sheet" ? sheetUrl.trim() : undefined,
+          formId: sourceType === "vellum_form" ? formId : undefined,
           origin: window.location.origin,
           rows: sourceType === "excel_csv" && uploadedRows.length > 0 ? uploadedRows : undefined,
         }),
@@ -290,7 +326,7 @@ export default function WorkflowsPage() {
       setRunning(false);
       setRunningNodeIdx(-1);
     }
-  }, [activeId, handleSave, sourceType, sheetUrl, uploadedRows]);
+  }, [activeId, handleSave, sourceType, sheetUrl, formId, uploadedRows]);
 
   // Auto-run based on configured periodic schedule (hours / days / weeks / months)
   useEffect(() => {
@@ -298,7 +334,12 @@ export default function WorkflowsPage() {
       window.clearInterval(autoPollRef.current);
       autoPollRef.current = null;
     }
-    if (active && sourceType === "google_sheet" && sheetUrl.trim() && activeId) {
+    if (
+      active &&
+      activeId &&
+      ((sourceType === "google_sheet" && sheetUrl.trim()) ||
+        (sourceType === "vellum_form" && formId))
+    ) {
       const unitMs: Record<ScheduleUnit, number> = {
         hours: 3_600_000,
         days: 86_400_000,
@@ -314,7 +355,7 @@ export default function WorkflowsPage() {
     return () => {
       if (autoPollRef.current) window.clearInterval(autoPollRef.current);
     };
-  }, [active, sourceType, sheetUrl, activeId, scheduleValue, scheduleUnit, handleExecute]);
+  }, [active, sourceType, sheetUrl, formId, activeId, scheduleValue, scheduleUnit, handleExecute]);
 
   if (!authOk) return null;
 
@@ -329,13 +370,22 @@ export default function WorkflowsPage() {
     {
       id: "trigger",
       step: "01",
-      title: sourceType === "google_sheet" ? "Google Sheet Trigger" : "Excel / CSV Upload",
+      title:
+        sourceType === "vellum_form"
+          ? "Vellum Form Trigger"
+          : sourceType === "google_sheet"
+            ? "Google Sheet Trigger"
+            : "Excel / CSV Upload",
       subtitle:
-        sourceType === "google_sheet"
-          ? sheetUrl
-            ? "Live CSV linked"
-            : "Paste public sheet URL"
-          : uploadedFileName || "Upload spreadsheet",
+        sourceType === "vellum_form"
+          ? selectedForm
+            ? `${selectedForm.headlinePrefix || selectedForm.roleName} (${selectedForm.submissions.length})`
+            : "Select a job form"
+          : sourceType === "google_sheet"
+            ? sheetUrl
+              ? "Live CSV linked"
+              : "Paste public sheet URL"
+            : uploadedFileName || "Upload spreadsheet",
       badge: "TRIGGER",
       icon: FileSpreadsheet,
     },
@@ -591,7 +641,19 @@ export default function WorkflowsPage() {
               <h2 className="font-display text-base font-semibold">
                 Form Response Trigger
               </h2>
-              <div className="flex rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-1 text-xs font-medium">
+              <div className="flex rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-1 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setSourceType("vellum_form")}
+                  className={cn(
+                    "flex-1 rounded-md py-1.5",
+                    sourceType === "vellum_form"
+                      ? "bg-white text-[#111827] shadow-sm"
+                      : "text-[#6B7280]"
+                  )}
+                >
+                  Job Form
+                </button>
                 <button
                   type="button"
                   onClick={() => setSourceType("google_sheet")}
@@ -618,7 +680,69 @@ export default function WorkflowsPage() {
                 </button>
               </div>
 
-              {sourceType === "google_sheet" ? (
+              {sourceType === "vellum_form" ? (
+                <div>
+                  <label className="block text-xs font-medium text-[#374151]">
+                    Select a Vellum Job Form
+                  </label>
+                  <div ref={formMenuRef} className="relative mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFormMenuOpen((o) => !o)}
+                      className="flex h-10 w-full items-center justify-between rounded-lg border border-[#D1D5DB] bg-[#FAFAFA] px-3 text-left text-xs text-[#111827] hover:bg-white"
+                    >
+                      <span className="truncate">
+                        {selectedForm
+                          ? selectedForm.headlinePrefix || selectedForm.roleName
+                          : forms.length === 0
+                            ? "No forms created yet"
+                            : "Choose a form..."}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
+                    </button>
+                    {formMenuOpen && (
+                      <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-56 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
+                        {forms.length === 0 ? (
+                          <Link
+                            href="/forms"
+                            className="block rounded-md px-3 py-2 text-xs font-medium text-[#2563EB] hover:bg-[#F3F4F6]"
+                          >
+                            + Create your first form
+                          </Link>
+                        ) : (
+                          forms.map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => {
+                                setFormId(f.id);
+                                setFormMenuOpen(false);
+                              }}
+                              className={cn(
+                                "flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-xs hover:bg-[#F3F4F6]",
+                                f.id === formId
+                                  ? "bg-[#F3F4F6] font-semibold text-[#111827]"
+                                  : "text-[#374151]"
+                              )}
+                            >
+                              <span className="truncate">
+                                {f.headlinePrefix || f.roleName}
+                              </span>
+                              <span className="ml-2 shrink-0 text-[10px] text-[#9CA3AF]">
+                                {f.submissions.length}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[#6B7280]">
+                    Pulls submissions directly from your selected Vellum Form.
+                    Every new applicant gets a Round 1 invite automatically.
+                  </p>
+                </div>
+              ) : sourceType === "google_sheet" ? (
                 <div>
                   <label className="block text-xs font-medium text-[#374151]">
                     Public Google Sheet URL

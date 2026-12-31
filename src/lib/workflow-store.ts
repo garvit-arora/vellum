@@ -25,8 +25,9 @@ export interface WorkflowRecord {
   active: boolean;
   kitId: string;
   roleTitle: string;
-  sourceType: "google_sheet" | "excel_csv";
+  sourceType: "google_sheet" | "excel_csv" | "vellum_form";
   sheetUrl?: string;
+  formId?: string;
   scheduleValue?: number;
   scheduleUnit?: ScheduleUnit;
   nextRunAt?: string;

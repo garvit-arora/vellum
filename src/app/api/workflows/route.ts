@@ -14,8 +14,9 @@ const SaveSchema = z.object({
   active: z.boolean().optional(),
   kitId: z.string().min(1),
   roleTitle: z.string().min(1),
-  sourceType: z.enum(["google_sheet", "excel_csv"]),
+  sourceType: z.enum(["google_sheet", "excel_csv", "vellum_form"]),
   sheetUrl: z.string().max(600).optional(),
+  formId: z.string().max(120).optional(),
   scheduleValue: z.number().int().min(1).max(365).optional(),
   scheduleUnit: z.enum(["hours", "days", "weeks", "months"]).optional(),
 });
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
     roleTitle: parsed.data.roleTitle,
     sourceType: parsed.data.sourceType,
     sheetUrl: parsed.data.sheetUrl?.trim() || "",
+    formId: parsed.data.formId?.trim() || "",
     scheduleValue,
     scheduleUnit,
     nextRunAt: isActive ? computeNextRunAt(scheduleValue, scheduleUnit) : undefined,

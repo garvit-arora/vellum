@@ -11,6 +11,7 @@ import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
 import { uploadResumeToFutureAgiKB } from "@/lib/future-agi-kb";
 import { saveCandidateProfile } from "@/lib/candidate-store";
 import { callAzureOpenAIJson } from "@/lib/azure-openai";
+import { getJobFormById } from "@/lib/form-store";
 
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
 
@@ -32,6 +33,7 @@ interface ParsedCandidateRow {
 const RunSchema = z.object({
   workflowId: z.string().min(1),
   sheetUrl: z.string().optional(),
+  formId: z.string().optional(),
   origin: z.string().optional(),
   rows: z
     .array(
@@ -141,7 +143,12 @@ export async function POST(req: NextRequest) {
     "http://localhost:3000";
 
   let candidates: ParsedCandidateRow[] = [];
-  let sourceLabel = wf.sourceType === "google_sheet" ? "Google Sheet" : "Excel / CSV";
+  let sourceLabel =
+    wf.sourceType === "vellum_form"
+      ? "Vellum Form"
+      : wf.sourceType === "google_sheet"
+        ? "Google Sheet"
+        : "Excel / CSV";
 
   if (parsed.data.rows && parsed.data.rows.length > 0) {
     candidates = parsed.data.rows.map((r) => ({
@@ -149,6 +156,42 @@ export async function POST(req: NextRequest) {
       email: r.email.trim().toLowerCase(),
       relevantDetails: (r.relevantDetails || "").trim().slice(0, 2400),
     }));
+  } else if (wf.sourceType === "vellum_form" || parsed.data.formId) {
+    const targetFormId = parsed.data.formId || wf.formId || "";
+    const form = targetFormId ? await getJobFormById(targetFormId) : null;
+    if (!form) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Select a published Vellum Form in the Trigger node first.",
+        },
+        { status: 400 }
+      );
+    }
+    sourceLabel = `Form: ${form.headlinePrefix || form.roleName}`;
+    const seen = new Set<string>();
+    for (const sub of form.submissions) {
+      const email = (sub.email || "").trim().toLowerCase();
+      if (!email || !EMAIL_REGEX.test(email) || seen.has(email)) continue;
+      seen.add(email);
+      const detailParts: string[] = [];
+      if (sub.experience) detailParts.push(`Experience: ${sub.experience.slice(0, 500)}`);
+      if (sub.linkedin) detailParts.push(`LinkedIn: ${sub.linkedin}`);
+      if (sub.github) detailParts.push(`GitHub: ${sub.github}`);
+      if (sub.answers) {
+        for (const [k, v] of Object.entries(sub.answers)) {
+          const valStr = Array.isArray(v) ? v.join(", ") : String(v ?? "").trim();
+          if (valStr && !IGNORED_COLUMN_REGEX.test(k)) {
+            detailParts.push(`${k}: ${valStr.slice(0, 400)}`);
+          }
+        }
+      }
+      candidates.push({
+        name: (sub.name || inferName(email)).trim().slice(0, 120),
+        email,
+        relevantDetails: detailParts.join("\n").slice(0, 2400),
+      });
+    }
   } else {
     const rawUrl = parsed.data.sheetUrl || wf.sheetUrl || "";
     const csvUrls = getGoogleSheetCsvUrls(rawUrl);

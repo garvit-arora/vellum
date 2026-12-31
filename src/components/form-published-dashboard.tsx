@@ -3,21 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  Activity,
   Check,
   Copy,
-  Database,
   Download,
   ExternalLink,
   Inbox,
-  Mail,
   Pencil,
-  Workflow,
 } from "lucide-react";
 import type { JobFormRecord } from "@/lib/form-types";
 import { cn } from "@/lib/utils";
 
-type PubTab = "insights" | "submissions" | "share" | "integrations" | "settings";
+type PubTab = "insights" | "submissions" | "share" | "settings";
 
 export function FormPublishedDashboard({
   form,
@@ -88,7 +84,6 @@ export function FormPublishedDashboard({
     { id: "insights", label: "Insights" },
     { id: "submissions", label: "Submissions" },
     { id: "share", label: "Share" },
-    { id: "integrations", label: "Integrations" },
     { id: "settings", label: "Settings" },
   ];
 
@@ -364,43 +359,6 @@ export function FormPublishedDashboard({
                   </tbody>
                 </table>
               </div>
-            </div>
-          )}
-
-          {/* INTEGRATIONS TAB */}
-          {tab === "integrations" && (
-            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {[
-                { icon: Activity, name: "Future AGI Knowledge Base", desc: "Auto-syncs scrubbed candidate answers to KB", status: "Connected" },
-                { icon: Mail, name: "Resend Email Invites", desc: "Sends Round 1 link + 5 rules on submit", status: "Connected" },
-                { icon: Workflow, name: "Workflows & Google Sheets", desc: "Trigger periodic batch invites from sheets", status: "Open", href: "/workflows" },
-                { icon: Database, name: "MongoDB Atlas", desc: "Stores forms, submissions, and tokens", status: "Connected" },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.name} className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-                    <Icon className="h-5 w-5 text-[#111827]" />
-                    <h3 className="mt-3 text-sm font-semibold text-[#111827]">
-                      {item.name}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-                      {item.desc}
-                    </p>
-                    {item.href ? (
-                      <Link
-                        href={item.href}
-                        className="mt-3 inline-block text-xs font-semibold text-[#2563EB] hover:underline"
-                      >
-                        Configure →
-                      </Link>
-                    ) : (
-                      <span className="mt-3 inline-block text-xs font-medium text-[#059669]">
-                        ● {item.status}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           )}
 

@@ -1456,7 +1456,7 @@ export default function TallyStyleFormBuilderPage() {
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ duration: 0.16 }}
               onClick={(e) => e.stopPropagation()}
-              className="flex h-[540px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+              className="flex h-[620px] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
             >
               {/* Search bar */}
               <div className="flex items-center gap-3 border-b border-[#E5E7EB] px-4 py-3">
@@ -1494,10 +1494,10 @@ export default function TallyStyleFormBuilderPage() {
                             <button
                               key={item.type}
                               type="button"
-                              onMouseEnter={() => setHighlightedType(item.type)}
-                              onClick={() => insertBlock(item)}
+                              onClick={() => setHighlightedType(item.type)}
+                              onDoubleClick={() => insertBlock(item)}
                               className={cn(
-                                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
+                                "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13.5px] transition-colors",
                                 isActive
                                   ? "bg-[#F3F4F6] font-medium text-[#111827]"
                                   : "text-[#374151] hover:bg-[#F9FAFB]"
