@@ -232,7 +232,8 @@ export async function POST(req: NextRequest) {
 - To open the code editor: [TOOL:open_code]
 - To generate & display a brand-new coding question (e.g. when candidate asks for a different/another question): [TOOL:new_question]
 - To read/evaluate the candidate's whiteboard automatically: [TOOL:read_board]
-${roleSpec.allowMcqFallback ? "- To open the interactive MCQ questionnaire (only for non-senior roles when candidate is stuck or asks for options): [TOOL:open_mcq]\n" : ""}- To close code/whiteboard back to normal view and give a review (e.g. when candidate finishes or cannot answer): [TOOL:close_drawers]
+${roleSpec.allowMcqFallback ? "- To open the interactive MCQ questionnaire (only for non-senior roles when candidate is stuck or asks for options): [TOOL:open_mcq]\n" : ""}- Role workbenches you can open directly when relevant: [TOOL:open_sql] (SQL Lab), [TOOL:open_pr_diff] (PR Diff Review), [TOOL:open_incident] (Incident Console), [TOOL:open_prompt_eval] (Prompt & Eval Arena), [TOOL:open_api] (API Inspector), [TOOL:open_case] (Product Case Canvas)
+- To close code/whiteboard back to normal view and give a review (e.g. when candidate finishes or cannot answer): [TOOL:close_drawers]
 - To open the whiteboard: [TOOL:open_board]
 - To move to the next round: [TOOL:next_round]
 Whenever you present or open a coding question, finish by saying naturally: "Need anything clarified or want to check your approach? Just speak, I'm right here." The UI executes all tags automatically.`,
@@ -252,7 +253,7 @@ Whenever you present or open a coding question, finish by saying naturally: "Nee
   }
 
   let cleanReply = res.data.trim();
-  const toolMatches = cleanReply.match(/\[TOOL:(open_code|open_board|open_mcq|next_round|close_drawers|end_interview|new_question|read_board)\]/gi) ?? [];
+  const toolMatches = cleanReply.match(/\[TOOL:(open_code|open_board|open_mcq|open_sql|open_pr_diff|open_incident|open_prompt_eval|open_api|open_case|next_round|close_drawers|end_interview|new_question|read_board)\]/gi) ?? [];
   for (const tag of toolMatches) {
     const act = tag.replace(/\[TOOL:|\]/gi, "").toLowerCase();
     if (act === "open_mcq" && !roleSpec.allowMcqFallback) continue;

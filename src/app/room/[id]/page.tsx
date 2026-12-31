@@ -26,6 +26,11 @@ import BlurText from "@/components/BlurText";
 import ShinyText from "@/components/ShinyText";
 import { ExcalidrawPane, type BoardSummary } from "@/components/excalidraw-pane";
 import { McqDrawer, type McqItem } from "@/components/mcq-drawer";
+import {
+  RoleWorkbenchDrawer,
+  WORKBENCH_LIST,
+} from "@/components/role-workbenches";
+import type { WorkbenchKind } from "@/app/api/workbenches/generate/route";
 import { InterviewExpiredView } from "@/components/interview-expired-view";
 import SignalOrb, { type SignalOrbState } from "@/components/SignalOrb";
 import {
@@ -81,7 +86,7 @@ const MonacoEditor = dynamic(
   }
 );
 
-type ActiveDrawer = "none" | "code" | "whiteboard" | "settings" | "mcq";
+type ActiveDrawer = "none" | "code" | "whiteboard" | "settings" | "mcq" | "workbench";
 
 function formatElapsed(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds);
@@ -184,6 +189,11 @@ export default function LiveRoomPage({
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>("none");
   const [mcqItems, setMcqItems] = useState<McqItem[]>([]);
   const [mcqLoading, setMcqLoading] = useState(false);
+  const [wbMenuOpen, setWbMenuOpen] = useState(false);
+  const [wbKind, setWbKind] = useState<WorkbenchKind>("sql");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [wbData, setWbData] = useState<any>(null);
+  const [wbLoading, setWbLoading] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [turnError, setTurnError] = useState<string | null>(null);
 
@@ -823,6 +833,31 @@ export default function LiveRoomPage({
     }
   };
 
+  const openWorkbench = async (kind: WorkbenchKind, topic?: string) => {
+    setWbMenuOpen(false);
+    setWbKind(kind);
+    setActiveDrawer("workbench");
+    setWbLoading(true);
+    setWbData(null);
+    try {
+      const res = await fetch("/api/workbenches/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind,
+          role: kit?.role ?? "Software Engineer",
+          topic,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.data) {
+        setWbData(data.data);
+      }
+    } finally {
+      if (mountedRef.current) setWbLoading(false);
+    }
+  };
+
   const openMcqFallback = async (topic?: string) => {
     setActiveDrawer("mcq");
     setMcqLoading(true);
@@ -862,6 +897,12 @@ export default function LiveRoomPage({
         void openMcqFallback(note);
         continue;
       }
+      if (act === "open_sql") { void openWorkbench("sql", note); continue; }
+      if (act === "open_pr_diff") { void openWorkbench("pr_diff", note); continue; }
+      if (act === "open_incident") { void openWorkbench("incident", note); continue; }
+      if (act === "open_prompt_eval") { void openWorkbench("prompt_eval", note); continue; }
+      if (act === "open_api") { void openWorkbench("api_inspector", note); continue; }
+      if (act === "open_case") { void openWorkbench("product_case", note); continue; }
       if (act === "read_board") {
         const summaryText = boardSummaryRef.current || "Whiteboard is currently empty.";
         void askAi({
@@ -1937,6 +1978,49 @@ export default function LiveRoomPage({
             </motion.button>
           )}
 
+          <div className="relative">
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              type="button"
+              onClick={() => setWbMenuOpen((o) => !o)}
+              className={cn(
+                "flex h-11 items-center gap-2 rounded-full px-4 text-xs font-medium transition-colors",
+                activeDrawer === "workbench" || wbMenuOpen
+                  ? "bg-[#111827] text-white"
+                  : "bg-[#F3F4F6] text-[#191919]"
+              )}
+            >
+              <span>Tools</span>
+            </motion.button>
+            <AnimatePresence>
+              {wbMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="absolute bottom-14 right-0 z-50 w-52 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-2xl"
+                >
+                  {WORKBENCH_LIST.map((item) => {
+                    const WbIcon = item.icon;
+                    return (
+                      <button
+                        key={item.kind}
+                        type="button"
+                        onClick={() => void openWorkbench(item.kind)}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#374151] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                      >
+                        <WbIcon className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <motion.button
             whileHover={{ scale: 1.07 }}
             whileTap={{ scale: 0.94 }}
@@ -1961,7 +2045,8 @@ export default function LiveRoomPage({
       <AnimatePresence>
         {(activeDrawer === "whiteboard" ||
           activeDrawer === "settings" ||
-          activeDrawer === "mcq") && (
+          activeDrawer === "mcq" ||
+          activeDrawer === "workbench") && (
           <motion.aside
             initial={BLUR_FADE_VARIANTS.initial}
             animate={BLUR_FADE_VARIANTS.animate}
@@ -1971,27 +2056,43 @@ export default function LiveRoomPage({
               "fixed bottom-24 right-4 top-16 z-30 flex flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl",
               activeDrawer === "whiteboard"
                 ? "w-[calc(100vw-2rem)] max-w-4xl"
-                : activeDrawer === "mcq"
+                : activeDrawer === "mcq" || activeDrawer === "workbench"
                   ? "w-[calc(100vw-2rem)] max-w-2xl"
                   : "w-[calc(100vw-2rem)] max-w-sm"
             )}
           >
-            <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-[#F7F6F3] px-4">
-              <span className="text-xs font-semibold text-[#191919]">
-                {activeDrawer === "whiteboard"
-                  ? "Whiteboard"
-                  : activeDrawer === "mcq"
-                    ? "Quick Concept Check"
-                    : "Settings"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer("none")}
-                className="text-[#6B7280] hover:text-[#191919]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            {activeDrawer !== "workbench" && (
+              <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-[#F7F6F3] px-4">
+                <span className="text-xs font-semibold text-[#191919]">
+                  {activeDrawer === "whiteboard"
+                    ? "Whiteboard"
+                    : activeDrawer === "mcq"
+                      ? "Quick Concept Check"
+                      : "Settings"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveDrawer("none")}
+                  className="text-[#6B7280] hover:text-[#191919]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {activeDrawer === "workbench" && (
+              <div className="min-h-0 flex-1">
+                <RoleWorkbenchDrawer
+                  kind={wbKind}
+                  data={wbData}
+                  loading={wbLoading}
+                  onClose={() => setActiveDrawer("none")}
+                  onSubmitToAi={(summary) => {
+                    void askAi({ candidateMessage: summary });
+                  }}
+                />
+              </div>
+            )}
 
             {activeDrawer === "whiteboard" && (
               <div className="min-h-0 flex-1">
