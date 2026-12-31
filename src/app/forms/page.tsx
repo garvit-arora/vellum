@@ -285,6 +285,7 @@ export default function TallyStyleFormBuilderPage() {
   const [recruiterCompany, setRecruiterCompany] = useState("");
 
   const [forms, setForms] = useState<JobFormRecord[]>([]);
+  const [view, setView] = useState<"workspace" | "editor">("workspace");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [title, setTitle] = useState("Senior Backend Engineer");
   const [kitId, setKitId] = useState(EXPANDED_ROLE_KITS[0].id);
@@ -417,6 +418,7 @@ export default function TallyStyleFormBuilderPage() {
     setAutoSendInvite(f.autoSendInvite);
     setBlocks(f.blocks && f.blocks.length > 0 ? f.blocks : defaultFormBlocks());
     setHistoryOpen(false);
+    setView("editor");
   };
 
   const startBlankForm = () => {
@@ -424,6 +426,7 @@ export default function TallyStyleFormBuilderPage() {
     setTitle("Untitled");
     setBlocks(defaultFormBlocks());
     setHistoryOpen(false);
+    setView("editor");
   };
 
   const handlePublish = async () => {
@@ -607,11 +610,88 @@ export default function TallyStyleFormBuilderPage() {
         </Link>
       </aside>
 
-      {/* Main Tally-style Doc Canvas Area */}
+      {/* Main Tally-style Area: Workspace Home first, then Doc Editor */}
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
+        {view === "workspace" ? (
+          <main className="flex-1 overflow-y-auto bg-white px-6 py-16 sm:px-14">
+            <div className="mx-auto max-w-[920px]">
+              {/* My workspace header matching reference screenshot */}
+              <div className="flex items-center justify-between pb-6">
+                <div className="flex items-baseline gap-2.5">
+                  <h1 className="font-display text-lg font-semibold text-[#111827]">
+                    My workspace
+                  </h1>
+                  <span className="text-sm font-medium text-[#9CA3AF]">
+                    {forms.length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#F3F4F6] text-[10px] font-semibold uppercase text-[#111827]">
+                    {initials}
+                  </span>
+                  <button
+                    type="button"
+                    title="Create new form"
+                    onClick={startBlankForm}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Clean Horizontal Form Rows */}
+              <div className="space-y-2.5">
+                {forms.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={startBlankForm}
+                    className="flex w-full items-center justify-between rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-5 py-4 text-left text-sm text-[#6B7280] transition-colors hover:border-[#111827] hover:text-[#111827]"
+                  >
+                    <span>No forms yet — click to create your first job form</span>
+                    <Plus className="h-4 w-4" />
+                  </button>
+                ) : (
+                  forms.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => loadExistingForm(f)}
+                      className="flex w-full items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-all hover:border-[#D1D5DB] hover:bg-[#FAFAFA]"
+                    >
+                      <span className="truncate text-[14px] font-medium text-[#111827]">
+                        {f.headlinePrefix || f.roleName}
+                      </span>
+                      <span className="ml-4 shrink-0 text-xs text-[#9CA3AF]">
+                        <strong className="font-medium text-[#4B5563]">
+                          {f.submissions.length > 0 ? "Published" : "Draft"}
+                        </strong>{" "}
+                        · {f.submissions.length > 0
+                          ? `${f.submissions.length} submissions`
+                          : "Just now"}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </main>
+        ) : (
+        <>
         {/* Tally Minimal Top Bar */}
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#F3F4F6] bg-white px-5">
           <div className="flex min-w-0 items-center gap-2 text-xs text-[#6B7280]">
+            <button
+              type="button"
+              onClick={() => {
+                setHistoryOpen(false);
+                setView("workspace");
+              }}
+              className="shrink-0 text-[#6B7280] hover:text-[#111827]"
+            >
+              My workspace
+            </button>
+            <span className="text-[#D1D5DB]">/</span>
             <span className="truncate font-medium text-[#111827]">
               {title || "Untitled"}
             </span>
@@ -1085,6 +1165,8 @@ export default function TallyStyleFormBuilderPage() {
             </motion.aside>
           )}
         </AnimatePresence>
+        </>
+        )}
       </div>
 
       {/* Tally-style 2-Column "/" Block Picker Modal */}
