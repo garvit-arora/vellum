@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { callAzureOpenAIJson } from "@/lib/azure-openai";
+import { recordLearningSignal } from "@/lib/learning-loop";
 import { readPeopleStore } from "@/lib/candidate-store";
 import {
   getKitById,
@@ -159,6 +160,30 @@ export async function POST(req: NextRequest) {
   };
 
   await saveRun(run);
+
+  // Feed anonymized interview outcome into the self-improving question engine + Future AGI Knowledge Base
+  const scoredCriteria = evalRes.data.criteria.filter((c) => typeof c.score === "number");
+  const avgScoreRatio =
+    scoredCriteria.length > 0
+      ? scoredCriteria.reduce((acc, c) => acc + Number(c.score ?? 0), 0) /
+        (scoredCriteria.length * 4)
+      : 0;
+  const lowCriteria = scoredCriteria
+    .filter((c) => Number(c.score ?? 0) <= 2)
+    .map((c) => c.criterion);
+
+  void recordLearningSignal(
+    {
+      kind: "interview_eval",
+      role: kit?.role ?? kit?.title ?? parsed.data.kitId,
+      kitId: parsed.data.kitId,
+      questionTitle: kit?.title ?? parsed.data.kitId,
+      scoreRatio: avgScoreRatio,
+      weakAreas: lowCriteria.slice(0, 4),
+      note: evalRes.data.overallSummary || `Completed interview evaluation across ${scoredCriteria.length} criteria.`,
+    },
+    true
+  );
 
   // Automatically email the evidence-linked report to the registered recruiter via Resend
   let reportEmailed = false;

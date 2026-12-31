@@ -4,6 +4,7 @@ import { callAzureOpenAIJson } from "@/lib/azure-openai";
 import { runCodeInSandbox } from "@/lib/sandbox";
 import { getKitById } from "@/lib/store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
+import { recordLearningSignal } from "@/lib/learning-loop";
 
 const SandboxRunSchema = z.object({
   kitId: z.string().optional(),
@@ -133,6 +134,21 @@ Rules:
         judgeRes.latencyMs || 1
       );
       void forwardTraceToFutureAGI(trace.traceId, trace.spans);
+
+      // Feed strict code judge outcome back into the self-improving question engine
+      const failedNames = normalized.filter((r) => !r.passed).map((r) => r.name);
+      void recordLearningSignal(
+        {
+          kind: "code_eval",
+          role: questionTitle || "Engineering",
+          kitId: parsed.data.kitId || "unknown",
+          questionTitle: questionTitle || "Coding Problem",
+          scoreRatio: normalized.length > 0 ? passedCount / normalized.length : 0,
+          weakAreas: failedNames.slice(0, 4),
+          note: judgeRes.data.review || "",
+        },
+        false
+      );
 
       return NextResponse.json({
         ok: true,

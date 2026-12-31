@@ -5,6 +5,7 @@ import { pickCodeforcesPair } from "@/lib/codeforces";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import { getKitById } from "@/lib/store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
+import { buildAdaptiveQuestionGuidance } from "@/lib/learning-loop";
 
 const NextQuestionSchema = z.object({
   kitId: z.string().min(1),
@@ -72,8 +73,14 @@ export async function POST(req: NextRequest) {
     `${role} ${stored?.title || bank?.title || ""}`
   );
 
-  // Pull 2 live/archived Codeforces problems to fuse into a brand-new realistic interview question
-  const cfPair = await pickCodeforcesPair(excludeCfIds, difficulty);
+  // Pull 2 live/archived Codeforces problems + Future AGI closed-loop adaptive calibration!
+  const [cfPair, adaptive] = await Promise.all([
+    pickCodeforcesPair(excludeCfIds, difficulty),
+    buildAdaptiveQuestionGuidance(role),
+  ]);
+  const combinedExcludeTitles = Array.from(
+    new Set([...excludeTitles, ...adaptive.recentTitles])
+  );
 
   const systemPrompt = isAiRole
     ? `You are a Principal AI & Data Systems interviewer designing a brand-new, detailed, realistic coding challenge.
@@ -112,8 +119,9 @@ Return STRICT JSON matching this exact schema:
   const userPrompt = [
     `Role: ${role}`,
     `Difficulty requested: ${difficulty}`,
-    excludeTitles.length > 0
-      ? `NEVER reuse or closely resemble these previous titles: ${excludeTitles.join(" | ")}`
+    adaptive.guidanceText ? adaptive.guidanceText : "",
+    combinedExcludeTitles.length > 0
+      ? `NEVER reuse or closely resemble these previous titles: ${combinedExcludeTitles.join(" | ")}`
       : "",
     requestNote ? `Candidate request: ${requestNote}` : "",
   ]
@@ -138,6 +146,8 @@ Return STRICT JSON matching this exact schema:
         difficulty,
         cf_ids: cfPair.map((c) => c.id).join(","),
         generated_title: aiRes.data.title,
+        adaptive_signals_used: adaptive.signalCount,
+        adaptive_avg_score_pct: adaptive.avgScorePct ?? -1,
       },
       aiRes.latencyMs || 1
     );
