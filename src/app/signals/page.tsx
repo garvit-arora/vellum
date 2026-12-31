@@ -12,7 +12,7 @@ import {
   Loader2,
   Radio,
   RefreshCw,
-  Sparkles,
+  Brain,
 } from "lucide-react";
 import { VellumMark } from "@/components/monochrome-glyphs";
 import { BLUR_FADE_TRANSITION } from "@/components/motion-primitives";
@@ -342,7 +342,7 @@ export default function SignalRadarPage() {
           >
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white/95 px-4 py-3 shadow-[0_20px_50px_-12px_rgba(17,24,39,0.22)] backdrop-blur-xl">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6D28D9]">
-                <Sparkles className="h-3.5 w-3.5" />
+                <Brain className="h-3.5 w-3.5" />
                 <span>{selectedIds.length} signal(s) selected</span>
               </span>
 

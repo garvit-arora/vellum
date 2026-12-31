@@ -21,7 +21,7 @@ import {
   Plus,
   Radio,
   Search,
-  Sparkles,
+  Brain,
   LogOut,
   Upload,
   Workflow,
@@ -510,7 +510,7 @@ export function DashboardShell() {
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               )}
             >
-              <Sparkles className="h-4 w-4" />
+              <Brain className="h-4 w-4" />
               <span>AI &amp; ML Roles</span>
             </button>
 

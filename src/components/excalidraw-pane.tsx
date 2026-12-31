@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Brain } from "lucide-react";
 import "@excalidraw/excalidraw/index.css";
 
 const Excalidraw = dynamic(
@@ -124,7 +124,7 @@ export function ExcalidrawPane({
             onClick={() => onAnalyzeBoard(summary)}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#2383E2] px-3 py-1 text-xs font-medium text-white hover:bg-[#1D70C2] disabled:opacity-40"
           >
-            <Sparkles className="h-3 w-3" />
+            <Brain className="h-3 w-3" />
             <span>{analyzing ? "Evaluating..." : "Evaluate Board"}</span>
           </button>
         )}

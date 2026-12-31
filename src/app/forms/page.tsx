@@ -35,7 +35,7 @@ import {
   Radio,
   Search,
   Settings,
-  Sparkles,
+  Brain,
   Star,
   Trash2,
   Type,
@@ -628,7 +628,7 @@ export default function TallyStyleFormBuilderPage() {
               href="/dashboard"
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
             >
-              <Sparkles className="h-4 w-4" />
+              <Brain className="h-4 w-4" />
               <span>AI &amp; ML Roles</span>
             </Link>
             <Link
@@ -1330,7 +1330,7 @@ export default function TallyStyleFormBuilderPage() {
           onClick={() => setAiOpen(true)}
           className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-medium text-[#111827] shadow-[0_8px_24px_-6px_rgba(17,24,39,0.18)] transition-transform hover:scale-[1.03]"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
+          <Brain className="h-3.5 w-3.5 text-[#2563EB]" />
           <span>Create with AI</span>
         </button>
       )}
@@ -1357,7 +1357,7 @@ export default function TallyStyleFormBuilderPage() {
             <div className="flex flex-1 flex-col overflow-y-auto px-5 pb-3">
               {aiMessages.length === 0 ? (
                 <div className="my-auto text-center">
-                  <Sparkles className="mx-auto h-7 w-7 text-[#111827]" />
+                  <Brain className="mx-auto h-7 w-7 text-[#111827]" />
                   <h3 className="mt-3 font-display text-base font-semibold text-[#111827]">
                     Welcome to Vellum AI
                   </h3>
