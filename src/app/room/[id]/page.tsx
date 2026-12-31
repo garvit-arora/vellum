@@ -28,6 +28,10 @@ import { ExcalidrawPane, type BoardSummary } from "@/components/excalidraw-pane"
 import { InterviewExpiredView } from "@/components/interview-expired-view";
 import SignalOrb, { type SignalOrbState } from "@/components/SignalOrb";
 import {
+  PageTransition,
+  PageTransitionShared,
+} from "@/components/animate-ui/components/page-transition";
+import {
   BLUR_FADE_TRANSITION,
   BLUR_FADE_VARIANTS,
 } from "@/components/motion-primitives";
@@ -1683,45 +1687,105 @@ export default function LiveRoomPage({
         className="pointer-events-none fixed inset-x-0 bottom-0 z-0 h-40 w-full"
       />
 
-      {/* Crisp Studio Round Transition Overlay (zero clipping / zero smear) */}
+      {/* Animated Round Topic Screen using PageTransition + PageTransitionShared */}
       <AnimatePresence>
-        {transitionRound !== null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.28 }}
-            className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#FFFFFF]/95 px-6 text-center backdrop-blur-xl"
-          >
+        {transitionRound !== null && (() => {
+          const roundTones = [
+            { bg: "bg-sky-50", accent: "bg-sky-600", pill: "bg-sky-100 text-sky-900", desc: "Share your journey, what excites you, and a project you owned." },
+            { bg: "bg-violet-50", accent: "bg-violet-600", pill: "bg-violet-100 text-violet-900", desc: "Solve a live problem together — think aloud and ask anytime." },
+            { bg: "bg-emerald-50", accent: "bg-emerald-600", pill: "bg-emerald-100 text-emerald-900", desc: "Sketch the high-level architecture on the whiteboard and trade offs." },
+            { bg: "bg-amber-50", accent: "bg-amber-600", pill: "bg-amber-100 text-amber-900", desc: "Deep-dive engineering judgment, reliability, and ownership." },
+          ];
+          const tone = roundTones[(activeRound.round - 1) % roundTones.length];
+          return (
             <motion.div
-              initial={{ opacity: 0, scale: 0.94, filter: "blur(8px)" }}
-              animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-              exit={{ opacity: 0, scale: 1.04, filter: "blur(8px)" }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              key="round-transition-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-white/90 px-4 backdrop-blur-xl sm:px-6"
             >
-              <span
-                className="inline-block rounded-full px-4 py-1.5 font-mono text-xs font-semibold uppercase tracking-widest"
-                style={{
-                  backgroundColor: activeRound.color,
-                  color: activeRound.textColor,
-                }}
-              >
-                Round {activeRound.round} of 4
-              </span>
-              <h2 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#191919] sm:text-5xl">
-                {activeRound.title}
-              </h2>
-              <div className="mx-auto mt-6 h-1 w-48 overflow-hidden rounded-full bg-[#E5E7EB]">
-                <motion.div
-                  initial={{ x: "-100%" }}
-                  animate={{ x: "0%" }}
-                  transition={{ duration: 1.0, ease: "easeInOut" }}
-                  className="h-full w-full rounded-full bg-[#2383E2]"
-                />
+              <div className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-[0_32px_90px_-24px_rgba(17,24,39,0.28)]">
+                {/* 4-round stepper header with shared sliding indicator */}
+                <nav className="flex items-center gap-1 border-b border-[#E5E7EB] bg-[#FAFAFA] p-2.5">
+                  {INTERVIEW_ROUNDS.map((r) => {
+                    const isCurrent = r.round === activeRound.round;
+                    const isDone = r.round < activeRound.round;
+                    return (
+                      <div
+                        key={r.round}
+                        className="relative flex flex-1 items-center justify-center rounded-xl px-2 py-2 text-xs font-medium"
+                      >
+                        {isCurrent && (
+                          <PageTransitionShared
+                            name="round-active-tab"
+                            className="absolute inset-0 rounded-xl bg-[#111827]"
+                          />
+                        )}
+                        <span
+                          className={cn(
+                            "relative z-10 truncate transition-colors",
+                            isCurrent
+                              ? "text-white"
+                              : isDone
+                                ? "text-[#111827]"
+                                : "text-[#9CA3AF]"
+                          )}
+                        >
+                          0{r.round} · {r.title.split(" ")[0]}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </nav>
+
+                {/* Animated slide transition body */}
+                <PageTransition
+                  effect="slide"
+                  pageKey={activeRound.round}
+                  className={`relative flex min-h-[300px] flex-col justify-between p-8 sm:p-10 ${tone.bg}`}
+                >
+                  <PageTransitionShared
+                    name="round-accent-cover"
+                    className={`h-2 w-24 rounded-full ${tone.accent}`}
+                  />
+
+                  <div className="my-8 text-left">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${tone.pill}`}
+                      >
+                        Round 0{activeRound.round} of 04
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-3 py-1 font-mono text-[11px] font-medium text-[#374151]">
+                        <Clock className="h-3 w-3" />
+                        8:00 max
+                      </span>
+                    </div>
+
+                    <h2 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#111827] sm:text-5xl">
+                      {activeRound.title}
+                    </h2>
+                    <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[#4B5563]">
+                      {tone.desc}
+                    </p>
+                  </div>
+
+                  {/* Animated progress sweep */}
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+                    <motion.div
+                      initial={{ x: "-100%" }}
+                      animate={{ x: "0%" }}
+                      transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
+                      className={`h-full w-full rounded-full ${tone.accent}`}
+                    />
+                  </div>
+                </PageTransition>
               </div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
 
       {/* Frosted Light Floating Pill Bubble Dock */}
