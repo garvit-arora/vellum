@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { readStore } from "@/lib/store";
+import { readStoreWithMongo } from "@/lib/store";
 
 export async function GET() {
-  const store = await readStore();
+  const store = await readStoreWithMongo();
   return NextResponse.json({
     runs: store.runs,
     omegaMemory: store.omegaMemory,

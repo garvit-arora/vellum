@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getRunById, OMEGA_STEPS, saveRun } from "@/lib/store";
+import { forwardTraceToFutureAGI } from "@/lib/trace-ai";
 
 export async function POST(
   _req: NextRequest,
@@ -42,5 +43,6 @@ export async function POST(
   });
 
   await saveRun(run);
+  void forwardTraceToFutureAGI(run.traceId, run.spans);
   return NextResponse.json({ ok: true, run });
 }

@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { getMongoDb } from "./mongodb";
 import type {
   InterviewKit,
   KitCategory,
@@ -291,10 +292,30 @@ export async function upsertKit(kit: StoredKit): Promise<StoredKit> {
     store.kits.unshift(kit);
   }
   await writeStore(store);
+
+  const db = await getMongoDb();
+  if (db) {
+    try {
+      await db
+        .collection<StoredKit>("omega_kits")
+        .updateOne({ id: kit.id }, { $set: kit }, { upsert: true });
+    } catch {
+      // Fallback already persisted locally
+    }
+  }
   return kit;
 }
 
 export async function getKitById(id: string): Promise<StoredKit | null> {
+  const db = await getMongoDb();
+  if (db) {
+    try {
+      const doc = await db.collection<StoredKit>("omega_kits").findOne({ id });
+      if (doc) return doc;
+    } catch {
+      // Fall back to local store
+    }
+  }
   const store = await readStore();
   return store.kits.find((k) => k.id === id) ?? null;
 }
@@ -308,12 +329,66 @@ export async function saveRun(run: TraceRunRecord): Promise<TraceRunRecord> {
     store.runs.unshift(run);
   }
   await writeStore(store);
+
+  const db = await getMongoDb();
+  if (db) {
+    try {
+      await db
+        .collection<TraceRunRecord>("omega_runs")
+        .updateOne({ runId: run.runId }, { $set: run }, { upsert: true });
+    } catch {
+      // Fallback already persisted locally
+    }
+  }
   return run;
 }
 
 export async function getRunById(runId: string): Promise<TraceRunRecord | null> {
+  const db = await getMongoDb();
+  if (db) {
+    try {
+      const doc = await db
+        .collection<TraceRunRecord>("omega_runs")
+        .findOne({ runId });
+      if (doc) return doc;
+    } catch {
+      // Fall back to local store
+    }
+  }
   const store = await readStore();
   return store.runs.find((r) => r.runId === runId) ?? null;
+}
+
+export async function readStoreWithMongo(): Promise<VellumStoreData> {
+  const local = await readStore();
+  const db = await getMongoDb();
+  if (!db) return local;
+  try {
+    const [mongoRuns, mongoKits] = await Promise.all([
+      db
+        .collection<TraceRunRecord>("omega_runs")
+        .find({})
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .toArray(),
+      db.collection<StoredKit>("omega_kits").find({}).limit(100).toArray(),
+    ]);
+    const runMap = new Map<string, TraceRunRecord>();
+    for (const r of local.runs) runMap.set(r.runId, r);
+    for (const r of mongoRuns) runMap.set(r.runId, r);
+    const kitMap = new Map<string, StoredKit>();
+    for (const k of local.kits) kitMap.set(k.id, k);
+    for (const k of mongoKits) kitMap.set(k.id, k);
+    return {
+      ...local,
+      runs: Array.from(runMap.values()).sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      ),
+      kits: Array.from(kitMap.values()),
+    };
+  } catch {
+    return local;
+  }
 }
 
 export async function appendOmegaEntry(
