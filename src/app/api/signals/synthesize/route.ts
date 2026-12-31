@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   const primaryTitle =
     selected.length === 1
       ? `${selected[0].title.slice(0, 68)}`
-      : `Combined Challenge: ${selected.map((s) => s.source).join(" + ")}`;
+      : `${selected.map((s) => s.source).join(" + ")} Challenge`;
 
   const combinedJD = [
     "SYNTHESIZE A NOVEL, NON-GENERIC INTERVIEW PROBLEM DIRECTLY INSPIRED BY THESE REAL-WORLD RECENT EVENTS & STATEMENTS.",

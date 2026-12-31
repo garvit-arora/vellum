@@ -178,7 +178,7 @@ const BLOCK_CATALOG: CatalogItem[] = [
     label: "Text",
     group: "Layout blocks",
     description: "Add helpful instructions or context between questions.",
-    defaultLabel: "Answer honestly — we review every submission carefully.",
+    defaultLabel: "Answer honestly. We review every submission carefully.",
     icon: AlignLeft,
   },
   {
@@ -769,7 +769,7 @@ export default function TallyStyleFormBuilderPage() {
                     onClick={startBlankForm}
                     className="flex w-full items-center justify-between rounded-xl border border-dashed border-[#D1D5DB] bg-[#FAFAFA] px-5 py-4 text-left text-sm text-[#6B7280] transition-colors hover:border-[#111827] hover:text-[#111827]"
                   >
-                    <span>No forms yet — click to create your first job form</span>
+                    <span>No forms yet. Click to create your first job form.</span>
                     <Plus className="h-4 w-4" />
                   </button>
                 ) : (
@@ -1446,7 +1446,7 @@ export default function TallyStyleFormBuilderPage() {
                     Welcome to Vellum AI
                   </h3>
                   <p className="mt-1 text-xs text-[#6B7280]">
-                    Describe the role or questions — I&apos;ll build the form live.
+                    Describe the role or questions and I&apos;ll build the form live.
                   </p>
                 </div>
               ) : (

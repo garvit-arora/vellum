@@ -61,7 +61,7 @@ export default function FairnessPolicyPage() {
             </h2>
             <p className="mt-3 text-[14.5px] leading-relaxed text-[#4B5563]">
               Every technical rubric score requires verifiable evidence linked to
-              the session itself — verbatim transcript excerpts, strict code judge
+              the session itself: verbatim transcript excerpts, strict code judge
               test outputs, or whiteboard architecture summaries. When evidence is
               insufficient, Vellum records no score rather than guessing.
             </p>

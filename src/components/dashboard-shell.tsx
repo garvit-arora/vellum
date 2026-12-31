@@ -663,7 +663,7 @@ export function DashboardShell() {
             </button>
           </div>
 
-          {/* Track 01 Live Run Control Bar (shown when any durable run exists) */}
+          {/* Making New Question Status Bar (plain-English for recruiters) */}
           {activeRun && (
             <motion.section
               initial={{ opacity: 0, filter: "blur(6px)", y: 6 }}
@@ -674,24 +674,32 @@ export function DashboardShell() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-medium text-[#111827]">
-                      {activeRun.runId}
+                    <span className="text-sm font-semibold text-[#111827]">
+                      {activeRun.pipelineStatus === "completed"
+                        ? "New question ready"
+                        : activeRun.pipelineStatus === "paused" ||
+                            activeRun.pipelineStatus === "failed"
+                          ? "Paused making new question"
+                          : "Making new question..."}
                     </span>
-                    <span className="rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-xs font-medium text-[#111827]">
-                      {activeRun.pipelineStatus ?? activeRun.status}
-                    </span>
-                    {activeRun.resumedFromStep !== null &&
-                      activeRun.resumedFromStep !== undefined && (
-                        <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-medium text-[#047857]">
-                          Resumed from step {activeRun.resumedFromStep}
-                        </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                        activeRun.pipelineStatus === "completed"
+                          ? "bg-[#ECFDF5] text-[#047857]"
+                          : "border border-[#E5E7EB] bg-white text-[#4B5563]"
                       )}
+                    >
+                      {activeRun.pipelineStatus === "completed"
+                        ? "Ready"
+                        : activeRun.pipelineStatus === "paused" ||
+                            activeRun.pipelineStatus === "failed"
+                          ? "Paused"
+                          : "In progress"}
+                    </span>
                   </div>
-                  <p className="mt-1 text-sm text-[#4B5563]">
-                    {activeRun.kitTitle} · State hash{" "}
-                    <code className="font-mono text-xs text-[#111827]">
-                      {activeRun.stateHash ?? "—"}
-                    </code>
+                  <p className="mt-0.5 text-sm text-[#6B7280]">
+                    {activeRun.kitTitle}
                   </p>
                 </div>
 
@@ -704,7 +712,7 @@ export function DashboardShell() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
                     >
                       <Pause className="h-3.5 w-3.5" />
-                      <span>Stop Mid-Run</span>
+                      <span>Pause</span>
                     </button>
                   )}
                   {(activeRun.pipelineStatus === "paused" ||
@@ -720,12 +728,12 @@ export function DashboardShell() {
                       ) : (
                         <Play className="h-3.5 w-3.5" />
                       )}
-                      <span>Resume from Checkpoint</span>
+                      <span>Continue Making</span>
                     </button>
                   )}
                   <Link
                     href={`/runs/${activeRun.runId}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#4B5563] hover:text-[#111827]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#111827] hover:bg-[#F3F4F6]"
                   >
                     <span>Open Question</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -733,7 +741,7 @@ export function DashboardShell() {
                   <button
                     type="button"
                     title="Close"
-                    aria-label="Close run control bar"
+                    aria-label="Close question progress bar"
                     onClick={() => setDismissedRunId(activeRun.runId)}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
                   >
@@ -746,7 +754,13 @@ export function DashboardShell() {
                 {OMEGA_STEPS.map((step, i) => {
                   const idx = i + 1;
                   const done = (activeRun.lastCompletedStep ?? 0) >= idx;
-                  const skipped = activeRun.skippedSteps?.includes(step);
+                  const friendlyLabels: Record<string, string> = {
+                    parse_role: "Reading role",
+                    synthesize_problem: "Writing question",
+                    build_artifacts: "Answer guide",
+                    verify_solvability: "Quality check",
+                    publish_kit: "Ready to use",
+                  };
                   return (
                     <div
                       key={step}
@@ -757,11 +771,13 @@ export function DashboardShell() {
                           : "border-[#E5E7EB] bg-white/60 text-[#9CA3AF]"
                       )}
                     >
-                      <div className="flex items-center justify-between font-mono text-[10px]">
-                        <span>{idx}/5</span>
-                        <span>{skipped ? "skipped" : done ? "done" : "wait"}</span>
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span>Step {idx}</span>
+                        <span>{done ? "Done" : "Waiting"}</span>
                       </div>
-                      <p className="mt-0.5 truncate font-medium">{step}</p>
+                      <p className="mt-0.5 truncate font-medium">
+                        {friendlyLabels[step] ?? step}
+                      </p>
                     </div>
                   );
                 })}
@@ -1048,7 +1064,7 @@ export function DashboardShell() {
                         {bulkFileName || "Upload Excel (.xlsx/.xls), CSV, or PDF"}
                       </p>
                       <p className="mt-0.5 text-[11px] text-[#9CA3AF]">
-                        Extracts only Name &amp; Email — ignores extra fields
+                        Extracts only Name &amp; Email. Extra fields are ignored.
                       </p>
                       <input
                         type="file"
