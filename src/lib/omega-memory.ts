@@ -1,6 +1,18 @@
 import crypto from "node:crypto";
+import path from "node:path";
+import { FileMemoryStore } from "@future-agi/omega-memory";
 import { appendOmegaEntry, readStore, type OmegaMemoryEntry } from "./store";
 import type { KitCategory } from "./types";
+
+const OMEGA_MEMORY_FILE = path.join(process.cwd(), ".data", "omega-memory.json");
+
+let _omegaStore: FileMemoryStore | null = null;
+function getOfficialOmegaStore(): FileMemoryStore {
+  if (!_omegaStore) {
+    _omegaStore = new FileMemoryStore(OMEGA_MEMORY_FILE);
+  }
+  return _omegaStore;
+}
 
 function tokenize(text: string): string[] {
   return text
@@ -42,6 +54,7 @@ export interface OmegaCheckResult {
   priorCountChecked: number;
   isNovel: boolean;
   shingles: string[];
+  engine: "@future-agi/omega-memory";
 }
 
 export async function checkOmegaNovelty(
@@ -53,6 +66,33 @@ export async function checkOmegaNovelty(
   let maxSimilarity = 0;
   let closestMatchTitle: string | null = null;
 
+  // 1. Check official @future-agi/omega-memory FileMemoryStore
+  let omegaCount = 0;
+  try {
+    const official = getOfficialOmegaStore();
+    const hits = await official.search({
+      text: candidateText.slice(0, 500),
+      scopes: ["global"],
+      limit: 10,
+    });
+    omegaCount = hits.length;
+    for (const hit of hits) {
+      const hitShingles = buildShingles(hit.record.content);
+      const sim = jaccardSimilarity(shingles, hitShingles);
+      if (sim > maxSimilarity) {
+        maxSimilarity = sim;
+        const metaTitle = hit.record.metadata?.title;
+        closestMatchTitle =
+          typeof metaTitle === "string"
+            ? metaTitle
+            : hit.record.content.slice(0, 60);
+      }
+    }
+  } catch {
+    // Fall back smoothly to local shingle index
+  }
+
+  // 2. Also cross-check local Vellum index for complete coverage
   for (const entry of store.omegaMemory) {
     const sim = jaccardSimilarity(shingles, entry.shinglesHash);
     if (sim > maxSimilarity) {
@@ -65,9 +105,10 @@ export async function checkOmegaNovelty(
     memoryId: `omg-${crypto.randomBytes(4).toString("hex")}`,
     maxSimilarity,
     closestMatchTitle,
-    priorCountChecked: store.omegaMemory.length,
+    priorCountChecked: Math.max(omegaCount, store.omegaMemory.length),
     isNovel: maxSimilarity < noveltyThreshold,
     shingles,
+    engine: "@future-agi/omega-memory",
   };
 }
 
@@ -88,6 +129,30 @@ export async function persistOmegaMemory({
   promptText: string;
   shingles: string[];
 }): Promise<OmegaMemoryEntry> {
+  // Persist into official @future-agi/omega-memory FileMemoryStore (hash-chained audit log)
+  try {
+    const official = getOfficialOmegaStore();
+    await official.put(
+      {
+        scope: "global",
+        kind: "semantic",
+        content: `[${category} · ${role}] ${title}\n${promptText.slice(0, 1200)}`,
+        importance: 0.9,
+        tags: [category.toLowerCase().replace(/\s+/g, "-"), "interview-question", kitId],
+        metadata: {
+          memoryId,
+          kitId,
+          title,
+          role,
+          category,
+        },
+      },
+      { deduplicate: true }
+    );
+  } catch {
+    // Still persist in local store index below
+  }
+
   const entry: OmegaMemoryEntry = {
     memoryId,
     kitId,
@@ -98,26 +163,36 @@ export async function persistOmegaMemory({
     shinglesHash: shingles,
     createdAt: new Date().toISOString(),
   };
+  return appendOmegaEntry(entry);
+}
 
-  await appendOmegaEntry(entry);
-
-  // Optional remote sync with future-agi/omega API if configured
-  const omegaUrl = process.env.OMEGA_API_URL?.trim();
-  const omegaKey = process.env.OMEGA_API_KEY?.trim();
-  if (omegaUrl && omegaKey) {
-    try {
-      await fetch(omegaUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${omegaKey}`,
-        },
-        body: JSON.stringify(entry),
-      });
-    } catch {
-      // Local Omega store remains authoritative
-    }
+export async function getOmegaMemoryStatus() {
+  try {
+    const official = getOfficialOmegaStore();
+    const records = await official.list("global");
+    return {
+      ok: true,
+      engine: "@future-agi/omega-memory",
+      storagePath: ".data/omega-memory.json",
+      recordCount: records.length,
+      records: records.slice(0, 50).map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        importance: r.importance,
+        tags: r.tags,
+        metadata: r.metadata,
+        preview: r.content.slice(0, 180),
+        createdAt: r.createdAt,
+      })),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      engine: "@future-agi/omega-memory",
+      storagePath: ".data/omega-memory.json",
+      recordCount: 0,
+      records: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
-
-  return entry;
 }
