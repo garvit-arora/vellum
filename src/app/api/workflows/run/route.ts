@@ -8,8 +8,26 @@ import {
   toGoogleSheetCsvUrl,
 } from "@/lib/workflow-store";
 import { createTraceContext, forwardTraceToFutureAGI } from "@/lib/trace-ai";
+import { uploadResumeToFutureAgiKB } from "@/lib/future-agi-kb";
+import { saveCandidateProfile } from "@/lib/candidate-store";
+import { callAzureOpenAIJson } from "@/lib/azure-openai";
 
 const EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+
+// Exclude demographic & contact-noise columns so ONLY technical/relevant details are stored
+const IGNORED_COLUMN_REGEX =
+  /\b(timestamp|phone|mobile|whatsapp|contact|age|dob|date of birth|gender|sex|college|university|school|gpa|cgpa|grade|address|city|state|country|pin|zip|marital|nationality|ethnicity|race|religion|photo|resume url)\b/i;
+
+const TailoredQuestionsSchema = z.object({
+  skills: z.array(z.string()).max(15),
+  questions: z.array(z.string()).max(4),
+});
+
+interface ParsedCandidateRow {
+  name: string;
+  email: string;
+  relevantDetails: string;
+}
 
 const RunSchema = z.object({
   workflowId: z.string().min(1),
@@ -20,6 +38,7 @@ const RunSchema = z.object({
       z.object({
         name: z.string(),
         email: z.string().email(),
+        relevantDetails: z.string().optional(),
       })
     )
     .optional(),
@@ -39,7 +58,7 @@ function inferName(email: string): string {
   );
 }
 
-function extractNameEmailFromCsv(csvText: string): Array<{ name: string; email: string }> {
+function extractCandidatesFromCsv(csvText: string): ParsedCandidateRow[] {
   const wb = XLSX.read(csvText, { type: "string" });
   const sheet = wb.SheetNames[0];
   if (!sheet) return [];
@@ -48,16 +67,20 @@ function extractNameEmailFromCsv(csvText: string): Array<{ name: string; email: 
   });
 
   const seen = new Set<string>();
-  const out: Array<{ name: string; email: string }> = [];
+  const out: ParsedCandidateRow[] = [];
+
   for (const row of rows) {
     let email = "";
     let name = "";
     let first = "";
     let last = "";
+    const detailParts: string[] = [];
+
     for (const [k, v] of Object.entries(row)) {
       const key = k.toLowerCase().trim();
       const val = String(v ?? "").trim();
       if (!val) continue;
+
       if (!email && (key.includes("email") || key.includes("mail"))) {
         const m = val.match(EMAIL_REGEX);
         if (m?.[0]) email = m[0].toLowerCase();
@@ -67,8 +90,12 @@ function extractNameEmailFromCsv(csvText: string): Array<{ name: string; email: 
         last = val;
       } else if (!name && (key.includes("name") || key.includes("candidate"))) {
         name = val;
+      } else if (!IGNORED_COLUMN_REGEX.test(key)) {
+        // Keep only role-relevant form answers (projects, stack, experience, GitHub, etc.)
+        detailParts.push(`${k.trim()}: ${val.slice(0, 400)}`);
       }
     }
+
     if (!email) {
       for (const [, v] of Object.entries(row)) {
         const m = String(v ?? "").match(EMAIL_REGEX);
@@ -81,7 +108,11 @@ function extractNameEmailFromCsv(csvText: string): Array<{ name: string; email: 
     if (!email || seen.has(email)) continue;
     seen.add(email);
     const fullName = name || `${first} ${last}`.trim() || inferName(email);
-    out.push({ name: fullName.slice(0, 120), email });
+    out.push({
+      name: fullName.slice(0, 120),
+      email,
+      relevantDetails: detailParts.join("\n").slice(0, 2400),
+    });
   }
   return out;
 }
@@ -109,13 +140,14 @@ export async function POST(req: NextRequest) {
     req.headers.get("origin") ||
     "http://localhost:3000";
 
-  let candidates: Array<{ name: string; email: string }> = [];
+  let candidates: ParsedCandidateRow[] = [];
   let sourceLabel = wf.sourceType === "google_sheet" ? "Google Sheet" : "Excel / CSV";
 
   if (parsed.data.rows && parsed.data.rows.length > 0) {
     candidates = parsed.data.rows.map((r) => ({
       name: r.name.trim() || inferName(r.email),
       email: r.email.trim().toLowerCase(),
+      relevantDetails: (r.relevantDetails || "").trim().slice(0, 2400),
     }));
   } else {
     const rawUrl = parsed.data.sheetUrl || wf.sheetUrl || "";
@@ -142,7 +174,7 @@ export async function POST(req: NextRequest) {
         );
       }
       const csvText = await fetchRes.text();
-      candidates = extractNameEmailFromCsv(csvText);
+      candidates = extractCandidatesFromCsv(csvText);
       sourceLabel = "Google Sheet (Live CSV)";
     } catch (err) {
       return NextResponse.json(
@@ -166,6 +198,51 @@ export async function POST(req: NextRequest) {
       skippedCount++;
       continue;
     }
+
+    // 1. If form contains relevant technical details, store in Future AGI Knowledge Base
+    //    AND pre-generate tailored questions so the live interview opens prepared!
+    if (c.relevantDetails && c.relevantDetails.length >= 20) {
+      const kbIdSlug = `form-${crypto
+        .createHash("sha1")
+        .update(c.email)
+        .digest("hex")
+        .slice(0, 8)}`;
+
+      void uploadResumeToFutureAgiKB({
+        candidateId: kbIdSlug,
+        candidateName: c.name,
+        kitId: wf.kitId,
+        sanitizedText: c.relevantDetails,
+        originalFileName: `${kbIdSlug}-form-details.txt`,
+      });
+
+      const prepRes = await callAzureOpenAIJson({
+        schema: TailoredQuestionsSchema,
+        systemPrompt: [
+          `Extract technical skills and prepare 3 sharp, fair interview questions tailored to this candidate's form submission for the role "${wf.roleTitle}".`,
+          "NEVER reference age, gender, college name, GPA, or demographic info.",
+          'Return strict JSON: { "skills": string[], "questions": string[] }',
+        ].join("\n"),
+        userPrompt: c.relevantDetails.slice(0, 2000),
+      }).catch(() => null);
+
+      const skills = prepRes?.ok && prepRes.data ? prepRes.data.skills : [];
+      const preparedQuestions =
+        prepRes?.ok && prepRes.data ? prepRes.data.questions : [];
+
+      await saveCandidateProfile({
+        kitId: wf.kitId,
+        name: c.name,
+        email: c.email,
+        about: c.relevantDetails.slice(0, 600),
+        resumeText: c.relevantDetails,
+        resumeChunks: c.relevantDetails.match(/.{1,360}/g) ?? [],
+        extractedSkills: skills,
+        extractedHighlights: preparedQuestions,
+      }).catch(() => {});
+    }
+
+    // 2. Send unique Round 1 invite email via Resend
     try {
       const sendRes = await fetch(`${origin.replace(/\/+$/, "")}/api/invites/send`, {
         method: "POST",
