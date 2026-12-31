@@ -325,6 +325,27 @@ export default function TallyStyleFormBuilderPage() {
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [draggedBlockId, setDraggedBlockId] = useState<string | null>(null);
+  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
+
+  const reorderBlocks = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    setBlocks((prev) => {
+      const fromIdx = prev.findIndex((b) => b.id === sourceId);
+      const toIdx = prev.findIndex((b) => b.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+
+  const autoResizeTextarea = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -935,19 +956,67 @@ export default function TallyStyleFormBuilderPage() {
               </div>
             )}
 
-            {/* Giant Editable Form Title */}
-            <input
+            {/* Giant Editable Form Title (auto-wrapping) */}
+            <textarea
+              ref={(el) => autoResizeTextarea(el)}
+              rows={1}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                autoResizeTextarea(e.target);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
               placeholder="Form title"
-              className="w-full bg-transparent font-display text-[36px] font-bold leading-tight tracking-tight text-[#1F2937] placeholder-[#D1D5DB] focus:outline-none sm:text-[42px]"
+              className="w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent font-display text-[34px] font-bold leading-tight tracking-tight text-[#1F2937] placeholder-[#D1D5DB] focus:outline-none sm:text-[40px]"
             />
 
-            {/* Editable Tally Blocks */}
+            {/* Editable Tally Blocks (draggable + auto-wrapping) */}
             <div className="mt-8 space-y-5">
               {blocks.map((block, idx) => (
-                <div key={block.id} className="group relative flex items-start">
-                  {/* Left hover controls (Trash, + Insert below, Grip) */}
+                <div
+                  key={block.id}
+                  draggable
+                  onDragStart={(e) => {
+                    setDraggedBlockId(block.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    try {
+                      e.dataTransfer.setData("text/plain", block.id);
+                    } catch {
+                      // Ignore
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (draggedBlockId && draggedBlockId !== block.id) {
+                      setDragOverBlockId(block.id);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverBlockId === block.id) setDragOverBlockId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const src =
+                      draggedBlockId || e.dataTransfer.getData("text/plain");
+                    reorderBlocks(src, block.id);
+                    setDraggedBlockId(null);
+                    setDragOverBlockId(null);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedBlockId(null);
+                    setDragOverBlockId(null);
+                  }}
+                  className={cn(
+                    "group relative flex items-start rounded-lg transition-all",
+                    draggedBlockId === block.id && "opacity-40",
+                    dragOverBlockId === block.id &&
+                      "ring-2 ring-[#2563EB]/40 ring-offset-4"
+                  )}
+                >
+                  {/* Left hover controls (Trash, + Insert below, Grip drag handle) */}
                   <div className="absolute -left-20 top-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 max-sm:hidden">
                     <button
                       type="button"
@@ -965,52 +1034,67 @@ export default function TallyStyleFormBuilderPage() {
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="cursor-grab p-1 text-[#D1D5DB]">
+                    <span
+                      title="Drag to reorder"
+                      className="cursor-grab rounded p-1 text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#111827] active:cursor-grabbing"
+                    >
                       <GripVertical className="h-3.5 w-3.5" />
                     </span>
                   </div>
 
                   {/* Block Content */}
-                  <div className="w-full">
+                  <div className="w-full min-w-0">
                     {block.type === "divider" ? (
                       <div className="my-2 h-px w-full bg-[#E5E7EB]" />
                     ) : block.type === "heading1" ? (
-                      <input
+                      <textarea
+                        ref={(el) => autoResizeTextarea(el)}
+                        rows={1}
                         value={block.label}
-                        onChange={(e) =>
-                          updateBlock(block.id, { label: e.target.value })
-                        }
+                        onChange={(e) => {
+                          updateBlock(block.id, { label: e.target.value });
+                          autoResizeTextarea(e.target);
+                        }}
                         placeholder="Heading 1"
-                        className="w-full bg-transparent font-display text-2xl font-bold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
+                        className="w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent font-display text-2xl font-bold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
                       />
                     ) : block.type === "heading2" ? (
-                      <input
+                      <textarea
+                        ref={(el) => autoResizeTextarea(el)}
+                        rows={1}
                         value={block.label}
-                        onChange={(e) =>
-                          updateBlock(block.id, { label: e.target.value })
-                        }
+                        onChange={(e) => {
+                          updateBlock(block.id, { label: e.target.value });
+                          autoResizeTextarea(e.target);
+                        }}
                         placeholder="Heading 2"
-                        className="w-full bg-transparent font-display text-lg font-semibold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
+                        className="w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent font-display text-lg font-semibold text-[#111827] placeholder-[#D1D5DB] focus:outline-none"
                       />
                     ) : block.type === "text" ? (
-                      <input
+                      <textarea
+                        ref={(el) => autoResizeTextarea(el)}
+                        rows={1}
                         value={block.label}
-                        onChange={(e) =>
-                          updateBlock(block.id, { label: e.target.value })
-                        }
+                        onChange={(e) => {
+                          updateBlock(block.id, { label: e.target.value });
+                          autoResizeTextarea(e.target);
+                        }}
                         placeholder="Add description text..."
-                        className="w-full bg-transparent text-sm text-[#6B7280] placeholder-[#D1D5DB] focus:outline-none"
+                        className="w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent text-sm text-[#6B7280] placeholder-[#D1D5DB] focus:outline-none"
                       />
                     ) : (
                       <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <input
+                        <div className="flex items-start gap-2.5">
+                          <textarea
+                            ref={(el) => autoResizeTextarea(el)}
+                            rows={1}
                             value={block.label}
-                            onChange={(e) =>
-                              updateBlock(block.id, { label: e.target.value })
-                            }
+                            onChange={(e) => {
+                              updateBlock(block.id, { label: e.target.value });
+                              autoResizeTextarea(e.target);
+                            }}
                             placeholder="Type a question"
-                            className="min-w-0 flex-1 bg-transparent text-[15px] font-medium text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
+                            className="min-w-0 flex-1 resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent text-[15px] font-medium leading-snug text-[#111827] placeholder-[#9CA3AF] focus:outline-none"
                           />
                           <button
                             type="button"
@@ -1019,7 +1103,7 @@ export default function TallyStyleFormBuilderPage() {
                               updateBlock(block.id, { required: !block.required })
                             }
                             className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                              "mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-medium transition-colors",
                               block.required
                                 ? "bg-[#111827] text-white"
                                 : "bg-[#F3F4F6] text-[#9CA3AF] hover:text-[#111827]"

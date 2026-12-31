@@ -24,11 +24,26 @@ export interface RealWorldSignal {
   usedForKitIds: string[];
 }
 
+export interface AutoSynthesizedProblem {
+  id: string;
+  signalId: string;
+  source: string;
+  track: "DSA" | "System Design" | "Hybrid";
+  title: string;
+  prompt: string;
+  constraint: string;
+  createdAt: string;
+}
+
 export interface SignalArchiveData {
   version: 1;
   lastCollectedAt: string | null;
+  lastAutoSynthesizedAt?: string | null;
+  autoProblems?: AutoSynthesizedProblem[];
   signals: RealWorldSignal[];
 }
+
+export const SIGNAL_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 const ARCHIVE_DIR = path.join(process.cwd(), ".data");
 const ARCHIVE_PATH = path.join(ARCHIVE_DIR, "signal-archive.json");
@@ -95,6 +110,19 @@ export async function mergeCollectedSignals(
 
   await writeSignalArchive(archive);
   return { addedCount, totalCount: archive.signals.length, archive };
+}
+
+export async function saveAutoSynthesizedProblems(
+  problems: AutoSynthesizedProblem[]
+): Promise<SignalArchiveData> {
+  const archive = await readSignalArchive();
+  const existing = archive.autoProblems ?? [];
+  const existingIds = new Set(existing.map((p) => p.signalId));
+  const fresh = problems.filter((p) => !existingIds.has(p.signalId));
+  archive.autoProblems = [...fresh, ...existing].slice(0, 24);
+  archive.lastAutoSynthesizedAt = new Date().toISOString();
+  await writeSignalArchive(archive);
+  return archive;
 }
 
 export async function markSignalsUsed(signalIds: string[], kitId: string): Promise<void> {
