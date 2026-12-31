@@ -360,37 +360,45 @@ export default function LandingPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#F7F7F7] text-[#191919]">
-      {/* Persistent Sliding Right Media — landing uses mouse-scrubbing video, login/onboarding uses retro CRT robot TV image with ZERO text */}
+      {/* Full-bleed Landing Video — pure GPU opacity/scale fade (zero layout jank!) */}
       <motion.div
-        layout
-        transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-        className={
-          isSplit
-            ? "fixed bottom-3 right-3 top-3 z-10 hidden overflow-hidden rounded-2xl md:block md:w-[calc(50%-18px)]"
-            : "fixed inset-0 z-0 overflow-hidden"
-        }
+        aria-hidden={isSplit}
+        initial={false}
+        animate={{
+          opacity: isSplit ? 0 : 1,
+          scale: isSplit ? 1.03 : 1,
+        }}
+        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden will-change-transform"
       >
-        {!isSplit ? (
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            preload="auto"
-            src={BG_VIDEO_URL}
-            className="h-full w-full object-cover"
-            style={{ objectPosition: "70% center" }}
-          />
-        ) : (
-          <motion.img
-            key="robot-tv-img"
-            src="/robot-tv.jpg"
-            alt="Retro CRT robot TV"
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="h-full w-full object-cover object-center"
-          />
-        )}
+        <video
+          ref={videoRef}
+          muted
+          playsInline
+          preload="auto"
+          src={BG_VIDEO_URL}
+          className="h-full w-full object-cover"
+          style={{ objectPosition: "70% center" }}
+        />
+      </motion.div>
+
+      {/* Split-Screen Right Image Pane — pure GPU transform slide-in at 60fps */}
+      <motion.div
+        aria-hidden={!isSplit}
+        initial={false}
+        animate={{
+          opacity: isSplit ? 1 : 0,
+          x: isSplit ? 0 : 48,
+        }}
+        transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
+        className="fixed bottom-3 right-3 top-3 z-10 hidden overflow-hidden rounded-2xl will-change-transform md:block md:w-[calc(50%-18px)]"
+        style={{ pointerEvents: isSplit ? "auto" : "none" }}
+      >
+        <img
+          src="/robot-tv.jpg"
+          alt="Retro CRT robot TV"
+          className="h-full w-full object-cover object-center"
+        />
       </motion.div>
 
       {/* Landing Hero Overlay */}
@@ -399,9 +407,9 @@ export default function LandingPage() {
           <motion.div
             key="landing-overlay"
             initial={{ opacity: 1 }}
-            exit={{ opacity: 0, x: -40, filter: "blur(6px)" }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 flex h-screen flex-col justify-between"
+            exit={{ opacity: 0, x: -28 }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex h-screen flex-col justify-between will-change-transform"
           >
             <nav className="flex items-center justify-between px-6 py-5 sm:px-8">
               <span className="inline-flex items-center gap-2.5 font-display text-[22px] font-medium tracking-[-0.02em] text-black sm:text-[26px]">
@@ -425,7 +433,7 @@ export default function LandingPage() {
               <div className="w-full max-w-[560px]">
                 <div
                   className="pointer-events-none mb-5 select-none leading-[1.3] text-black sm:mb-6"
-                  style={{ fontSize: "clamp(18px, 4vw, 26px)", filter: "blur(4px)" }}
+                  style={{ fontSize: "clamp(18px, 4vw, 26px)" }}
                 >
                   <span>Hey there, meet Vellum,</span>
                   <br />
@@ -504,9 +512,9 @@ export default function LandingPage() {
                   <motion.form
                     key="form-login"
                     onSubmit={handleWorkEmailSubmit}
-                    initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
                     transition={{ duration: 0.28 }}
                   >
                     <p className="font-mono text-xs text-[#9CA3AF]">
@@ -561,9 +569,9 @@ export default function LandingPage() {
                   <motion.form
                     key="form-password"
                     onSubmit={handlePasswordSubmit}
-                    initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
                     transition={{ duration: 0.28 }}
                   >
                     <p className="font-mono text-xs text-[#9CA3AF]">
@@ -628,9 +636,9 @@ export default function LandingPage() {
                   <motion.form
                     key="form-onboard"
                     onSubmit={handleOnboardSubmit}
-                    initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
-                    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                    exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
                     transition={{ duration: 0.28 }}
                   >
                     <p className="font-mono text-xs text-[#9CA3AF]">

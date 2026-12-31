@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { getMongoDb } from "@/lib/mongodb";
 
 const AUTH_DIR = path.join(process.cwd(), ".data");
 const AUTH_PATH = path.join(AUTH_DIR, "recruiters-auth.json");
@@ -17,7 +18,7 @@ interface RecruiterAuthRecord {
   lastLoginAt?: string;
 }
 
-function readAuthStore(): RecruiterAuthRecord[] {
+function readLocalStore(): RecruiterAuthRecord[] {
   try {
     const raw = fs.readFileSync(AUTH_PATH, "utf-8");
     const parsed = JSON.parse(raw);
@@ -27,9 +28,34 @@ function readAuthStore(): RecruiterAuthRecord[] {
   }
 }
 
-function writeAuthStore(list: RecruiterAuthRecord[]) {
+function writeLocalStore(list: RecruiterAuthRecord[]) {
   fs.mkdirSync(AUTH_DIR, { recursive: true });
   fs.writeFileSync(AUTH_PATH, JSON.stringify(list, null, 2), "utf-8");
+}
+
+async function findByEmail(email: string): Promise<RecruiterAuthRecord | null> {
+  const db = await getMongoDb();
+  if (db) {
+    const doc = await db.collection<RecruiterAuthRecord>("recruiters").findOne({ email });
+    return doc ?? null;
+  }
+  return readLocalStore().find((r) => r.email === email) ?? null;
+}
+
+async function upsertAccount(record: RecruiterAuthRecord): Promise<"mongodb" | "local"> {
+  const db = await getMongoDb();
+  if (db) {
+    await db
+      .collection<RecruiterAuthRecord>("recruiters")
+      .updateOne({ email: record.email }, { $set: record }, { upsert: true });
+    return "mongodb";
+  }
+  const list = readLocalStore();
+  const idx = list.findIndex((r) => r.email === record.email);
+  if (idx >= 0) list[idx] = record;
+  else list.push(record);
+  writeLocalStore(list);
+  return "local";
 }
 
 function hashPassword(password: string, salt: string): string {
@@ -76,76 +102,75 @@ export async function POST(req: NextRequest) {
   }
 
   const email = parsed.data.email.trim().toLowerCase();
-  const list = readAuthStore();
-  const idx = list.findIndex((r) => r.email === email);
+  const existing = await findByEmail(email);
 
   if (parsed.data.action === "check") {
     return NextResponse.json({
       ok: true,
-      exists: idx >= 0,
-      onboarded: idx >= 0 ? list[idx].onboarded : false,
-      name: idx >= 0 ? list[idx].name ?? null : null,
+      exists: Boolean(existing),
+      onboarded: existing?.onboarded ?? false,
+      name: existing?.name ?? null,
     });
   }
 
   if (parsed.data.action === "register") {
-    if (idx >= 0) {
+    if (existing) {
       return NextResponse.json(
         { ok: false, error: "This work email is already registered. Please sign in." },
         { status: 409 }
       );
     }
     const salt = crypto.randomBytes(16).toString("hex");
-    const record: RecruiterAuthRecord = {
+    const storage = await upsertAccount({
       email,
       salt,
       passwordHash: hashPassword(parsed.data.password, salt),
       onboarded: false,
       createdAt: new Date().toISOString(),
       lastLoginAt: new Date().toISOString(),
-    };
-    list.push(record);
-    writeAuthStore(list);
+    });
     return NextResponse.json({
       ok: true,
       email,
       onboarded: false,
+      storage,
     });
   }
 
   if (parsed.data.action === "login") {
-    if (idx < 0) {
+    if (!existing) {
       return NextResponse.json(
         { ok: false, error: "No account found for this email." },
         { status: 404 }
       );
     }
-    const rec = list[idx];
-    if (!verifyPassword(parsed.data.password, rec.salt, rec.passwordHash)) {
+    if (!verifyPassword(parsed.data.password, existing.salt, existing.passwordHash)) {
       return NextResponse.json(
         { ok: false, error: "Incorrect password. Please try again." },
         { status: 401 }
       );
     }
-    list[idx] = { ...rec, lastLoginAt: new Date().toISOString() };
-    writeAuthStore(list);
+    const storage = await upsertAccount({
+      ...existing,
+      lastLoginAt: new Date().toISOString(),
+    });
     return NextResponse.json({
       ok: true,
-      email: rec.email,
-      name: rec.name ?? null,
-      onboarded: rec.onboarded,
+      email: existing.email,
+      name: existing.name ?? null,
+      onboarded: existing.onboarded,
+      storage,
     });
   }
 
   // mark_onboarded
-  if (idx >= 0) {
-    list[idx] = {
-      ...list[idx],
+  if (existing) {
+    await upsertAccount({
+      ...existing,
       onboarded: true,
-      name: parsed.data.name || list[idx].name,
+      name: parsed.data.name || existing.name,
       lastLoginAt: new Date().toISOString(),
-    };
-    writeAuthStore(list);
+    });
   }
   return NextResponse.json({ ok: true, onboarded: true });
 }

@@ -567,27 +567,10 @@ export function DashboardShell() {
             <span>New Interview Kit</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                window.localStorage.removeItem("vellum_recruiter_onboarded");
-                window.localStorage.removeItem("vellum_recruiter_email");
-                window.localStorage.removeItem("vellum_recruiter_name");
-                window.localStorage.removeItem("vellum_recruiter_company");
-                window.localStorage.removeItem("vellum_recruiter_draft");
-              } catch {
-                // Ignore storage errors
-              }
-              router.replace("/?login=1");
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+          <Link
+            href="/profile"
+            className="flex min-w-0 items-center gap-2.5 rounded-xl border-t border-[#F3F4F6] px-1.5 pb-1 pt-3 transition-colors hover:bg-[#F9FAFB]"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sign out</span>
-          </button>
-
-          <div className="flex min-w-0 items-center gap-2.5 border-t border-[#F3F4F6] px-1 pt-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#111827] text-xs font-semibold uppercase text-white">
               {recruiterName
                 .split(/\s+/)
@@ -610,7 +593,7 @@ export function DashboardShell() {
                 {recruiterCompany}
               </p>
             </div>
-          </div>
+          </Link>
         </div>
       </aside>
 
@@ -1276,8 +1259,7 @@ export function DashboardShell() {
                     className="h-4 w-4 accent-[#111827]"
                   />
                   <span>
-                    Pause automatically after step 2 (`synthesize_problem`) to
-                    demo Track 01 Stop & Resume
+                    Pause after problem generation so you can review or resume anytime
                   </span>
                 </label>
 
