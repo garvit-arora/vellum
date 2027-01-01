@@ -18,6 +18,7 @@ export interface CandidateReport {
   eventsCount: number;
   answerCount: number;
   warningCount: number;
+  warningBreakdown: Record<string, number>;
   completed: boolean;
   terminatedByWarnings: boolean;
   score: number;
@@ -58,6 +59,10 @@ export async function getAllCandidateReports(): Promise<CandidateReport[]> {
     );
     const answers = mine.filter((ev) => ev.type === "answer");
     const warnings = mine.filter((ev) => ev.type.startsWith("warning_"));
+    const warningBreakdown: Record<string, number> = {};
+    for (const w of warnings) {
+      warningBreakdown[w.type] = (warningBreakdown[w.type] || 0) + 1;
+    }
     const completed = mine.some((ev) => ev.type === "interview_completed");
     const terminatedByWarnings = mine.some(
       (ev) => ev.type === "interview_terminated_warnings"
@@ -133,6 +138,7 @@ export async function getAllCandidateReports(): Promise<CandidateReport[]> {
       eventsCount: mine.length,
       answerCount: answers.length,
       warningCount: warnings.length,
+      warningBreakdown,
       completed,
       terminatedByWarnings,
       score,

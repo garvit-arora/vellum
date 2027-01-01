@@ -43,6 +43,12 @@ import {
 } from "@/components/motion-primitives";
 import { EXPANDED_ROLE_KITS } from "@/lib/role-bank";
 import { getRoleBlueprint, getRoundTransitionVideo } from "@/lib/role-difficulty";
+import {
+  DualVoiceMonitor,
+  VisionProctorMonitor,
+  detectVirtualDevices,
+  type ProctoringWarningType,
+} from "@/lib/proctoring-engine";
 import { detectEndInterviewIntent } from "@/lib/interview-guardrails";
 import {
   PHASE1_SHELL_KITS,
@@ -153,6 +159,11 @@ export default function LiveRoomPage({
   const roundIdxRef = useRef(0);
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const warningCooldownRef = useRef<Record<string, number>>({});
+  const dualVoiceRef = useRef<DualVoiceMonitor | null>(null);
+  const visionProctorRef = useRef<VisionProctorMonitor | null>(null);
+  const visionActiveRef = useRef(false);
+  const lastInputTimeRef = useRef(0);
+  const lastInputLenRef = useRef(0);
   const transcriptRef = useRef<TranscriptTurn[]>([]);
   const codeRef = useRef<string>("");
   const boardSummaryRef = useRef<string | undefined>(undefined);
@@ -240,6 +251,25 @@ export default function LiveRoomPage({
   );
   const roleRounds = blueprint.rounds;
   const activeRound = roleRounds[roundIdx] ?? roleRounds[0];
+  const visibleRoundTools = useMemo(() => {
+    const title = activeRound?.title ?? "";
+    if (roundIdx === 0 || /intro|story|warm[- ]?up/i.test(title)) {
+      return [] as string[];
+    }
+    const allowed = blueprint.allowedTools as string[];
+    const pick: string[] = [];
+    if (/sql|funnel/i.test(title)) pick.push("sql");
+    if (/prompt|eval/i.test(title)) pick.push("prompt");
+    if (/incident|triage|on-call/i.test(title)) pick.push("incident");
+    if (/pr\s*(diff|security|audit)/i.test(title)) pick.push("pr_diff");
+    if (/api\s*(&|and)?\s*contract|webhook/i.test(title)) pick.push("api");
+    if (/case\s*canvas|product\s*case|strategy/i.test(title)) pick.push("case");
+    if (/architecture|system\s*design|board|flow|threat/i.test(title)) pick.push("whiteboard");
+    if (/code|coding|dsa|python|modeling|implementation|ui\s+/i.test(title)) pick.push("code");
+    if (pick.length === 0) return allowed;
+    const filtered = pick.filter((t) => allowed.includes(t));
+    return filtered.length > 0 ? filtered : allowed;
+  }, [activeRound?.title, blueprint.allowedTools, roundIdx]);
 
   // Re-attach webcam stream whenever switching between main stage and PiP code mode
   useEffect(() => {
@@ -587,6 +617,15 @@ export default function LiveRoomPage({
       void vadCtxRef.current.close();
       vadCtxRef.current = null;
     }
+    if (dualVoiceRef.current) {
+      dualVoiceRef.current.stop();
+      dualVoiceRef.current = null;
+    }
+    if (visionProctorRef.current) {
+      visionProctorRef.current.stop();
+      visionProctorRef.current = null;
+      visionActiveRef.current = false;
+    }
     vadStreamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current?.getTracks().forEach((t) => t.stop());
     stopGlobalAudio();
@@ -677,15 +716,7 @@ export default function LiveRoomPage({
     }
   };
 
-  const issueWarning = (
-    type:
-      | "warning_fullscreen"
-      | "warning_tab_switch"
-      | "warning_multi_display"
-      | "warning_camera_off"
-      | "warning_off_screen",
-    message: string
-  ) => {
+  const issueWarning = (type: ProctoringWarningType, message: string) => {
     if (endedRef.current || interviewEnded || !strictProctorRef.current) return;
     const now = Date.now();
     if (now - (warningCooldownRef.current[type] ?? 0) < 4000) return;
@@ -791,7 +822,13 @@ export default function LiveRoomPage({
       if (s && s.isExtended === true) {
         issueWarning("warning_multi_display", "Multiple displays detected.");
       }
-      if (videoRef.current && camOn && ctx2d && videoRef.current.readyState >= 2) {
+      if (
+        !visionActiveRef.current &&
+        videoRef.current &&
+        camOn &&
+        ctx2d &&
+        videoRef.current.readyState >= 2
+      ) {
         ctx2d.drawImage(videoRef.current, 0, 0, 64, 48);
         const full = ctx2d.getImageData(0, 0, 64, 48).data;
         let upperLum = 0;
@@ -831,10 +868,54 @@ export default function LiveRoomPage({
       }
     }, 3500);
 
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const k = ev.key.toLowerCase();
+      const devtoolsShortcut =
+        ev.key === "F12" ||
+        ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (k === "i" || k === "j" || k === "c")) ||
+        ((ev.ctrlKey || ev.metaKey) && k === "u");
+      if (devtoolsShortcut) {
+        ev.preventDefault();
+        issueWarning(
+          "warning_devtools",
+          "Developer tools shortcut detected during interview."
+        );
+      }
+    };
+
+    const onPaste = (ev: ClipboardEvent) => {
+      const pasted = ev.clipboardData?.getData("text") ?? "";
+      if (pasted.trim().length >= 40) {
+        issueWarning(
+          "warning_copy_paste",
+          `Large external paste detected (${pasted.trim().length} characters).`
+        );
+      }
+    };
+
+    const onInput = (ev: Event) => {
+      const target = ev.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!target || typeof target.value !== "string") return;
+      const now = Date.now();
+      const delta = target.value.length - lastInputLenRef.current;
+      const dt = now - lastInputTimeRef.current;
+      if (dt > 0 && dt < 650 && delta > 140) {
+        issueWarning(
+          "warning_typing_anomaly",
+          "Sudden unnatural text burst detected."
+        );
+      }
+      lastInputTimeRef.current = now;
+      lastInputLenRef.current = target.value.length;
+    };
+
     document.addEventListener("fullscreenchange", onFs);
     document.addEventListener("webkitfullscreenchange", onFs);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("paste", onPaste, true);
+    document.addEventListener("input", onInput, true);
 
     return () => {
       window.clearInterval(interval);
@@ -842,6 +923,9 @@ export default function LiveRoomPage({
       document.removeEventListener("webkitfullscreenchange", onFs);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("paste", onPaste, true);
+      document.removeEventListener("input", onInput, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interviewEnded, alreadySubmitted, camOn]);
@@ -1184,6 +1268,48 @@ export default function LiveRoomPage({
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
         setCamOn(stream.getVideoTracks().length > 0);
+
+        // Anti-cheat: virtual camera/mic check
+        const virtualDevs = detectVirtualDevices(stream);
+        if (virtualDevs.length > 0) {
+          const desc = virtualDevs.map((d) => `${d.kind}: ${d.label}`).join(", ");
+          issueWarning(
+            "warning_virtual_device",
+            `Virtual media device detected (${desc}).`
+          );
+        }
+
+        // Anti-cheat: dual-voice / nearby second speaker monitor with live AI callout
+        const dualVoice = new DualVoiceMonitor();
+        dualVoiceRef.current = dualVoice;
+        dualVoice.start(stream, (detail) => {
+          issueWarning("warning_dual_voice", detail);
+          // Calm AI spoken/visible prompt reminding candidate to answer solo
+          void fetch("/api/interview/event", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              kitId: id,
+              type: "answer",
+              detail:
+                "[Vellum Proctor] It sounds like someone else may be speaking nearby. Please continue the interview alone.",
+            }),
+          });
+        });
+
+        // Anti-cheat: real MediaPipe eye gaze, head-pose (phone look-down), multi-face & reading-sweep
+        const vision = new VisionProctorMonitor();
+        visionProctorRef.current = vision;
+        void vision
+          .start(
+            () => videoRef.current,
+            (wType, wDetail) => {
+              issueWarning(wType, wDetail);
+            }
+          )
+          .then((ok) => {
+            visionActiveRef.current = ok;
+          });
 
         const audioStream = new MediaStream(stream.getAudioTracks());
         vadStreamRef.current = audioStream;
@@ -2010,9 +2136,11 @@ export default function LiveRoomPage({
             )}
           </motion.button>
 
-          <span className="mx-1 h-6 w-px bg-[#E5E7EB]" />
+          {visibleRoundTools.length > 0 && (
+            <span className="mx-1 h-6 w-px bg-[#E5E7EB]" />
+          )}
 
-          {blueprint.allowedTools.includes("code") && (
+          {visibleRoundTools.includes("code") && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -2030,7 +2158,7 @@ export default function LiveRoomPage({
             </motion.button>
           )}
 
-          {blueprint.allowedTools.includes("whiteboard") && (
+          {visibleRoundTools.includes("whiteboard") && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -2051,7 +2179,7 @@ export default function LiveRoomPage({
           )}
 
           {WORKBENCH_LIST.filter((item) =>
-            blueprint.allowedTools.includes(item.kind)
+            visibleRoundTools.includes(item.kind)
           ).map((item) => {
             const WbIcon = item.icon;
             const isOpen = activeDrawer === "workbench" && wbKind === item.kind;

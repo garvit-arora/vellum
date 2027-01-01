@@ -29,6 +29,14 @@ export interface BehaviorEvent {
     | "warning_multi_display"
     | "warning_camera_off"
     | "warning_off_screen"
+    | "warning_dual_voice"
+    | "warning_multi_face"
+    | "warning_gaze_away"
+    | "warning_copy_paste"
+    | "warning_devtools"
+    | "warning_virtual_device"
+    | "warning_screenshare_stopped"
+    | "warning_typing_anomaly"
     | "interview_terminated_warnings"
     | "interview_completed";
   detail: string;
